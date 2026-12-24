@@ -1,0 +1,23 @@
+name: build
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Core tests
+        run: |
+          javac -encoding UTF-8 -d /tmp/core src/main/java/dev/digtothecenter/core/*.java tools/CoreTest.java
+          java -cp /tmp/core CoreTest
+      - name: Build mod
+        run: |
+          chmod +x gradlew
+          ./gradlew build --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dig-to-the-center-jar
+          path: build/libs/*.jar

@@ -1,0 +1,20 @@
+{
+	"schemaVersion": 1,
+	"id": "digtothecenter",
+	"version": "${version}",
+	"name": "Dig To The Center",
+	"description": "Копайте к центру Земли: слои, глубина и прогресс шахтёра.",
+	"license": "All-Rights-Reserved",
+	"icon": "assets/digtothecenter/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": ["dev.digtothecenter.DigToTheCenter"],
+		"client": ["dev.digtothecenter.client.DigToTheCenterClient"]
+	},
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~1.21.11",
+		"java": ">=21",
+		"fabric-api": "*"
+	}
+}
