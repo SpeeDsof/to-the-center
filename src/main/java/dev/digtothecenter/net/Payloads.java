@@ -58,6 +58,28 @@ public final class Payloads {
 		}
 	}
 
+	public record OpenWheel() implements CustomPacketPayload {
+		public static final CustomPacketPayload.Type<OpenWheel> TYPE = new CustomPacketPayload.Type<>(DigToTheCenter.id("open_wheel"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, OpenWheel> CODEC = StreamCodec.unit(new OpenWheel());
+
+		@Override
+		public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
+			return TYPE;
+		}
+	}
+
+	public record WheelResult(int sector, long bet, long win) implements CustomPacketPayload {
+		public static final CustomPacketPayload.Type<WheelResult> TYPE = new CustomPacketPayload.Type<>(DigToTheCenter.id("wheel_result"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, WheelResult> CODEC = StreamCodec.composite(
+				ByteBufCodecs.VAR_INT, WheelResult::sector, ByteBufCodecs.VAR_LONG, WheelResult::bet,
+				ByteBufCodecs.VAR_LONG, WheelResult::win, WheelResult::new);
+
+		@Override
+		public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
+			return TYPE;
+		}
+	}
+
 	private Payloads() {
 	}
 
@@ -66,6 +88,8 @@ public final class Payloads {
 		PayloadTypeRegistry.playS2C().register(OpenShop.TYPE, OpenShop.CODEC);
 		PayloadTypeRegistry.playS2C().register(Notice.TYPE, Notice.CODEC);
 		PayloadTypeRegistry.playS2C().register(Victory.TYPE, Victory.CODEC);
+		PayloadTypeRegistry.playS2C().register(OpenWheel.TYPE, OpenWheel.CODEC);
+		PayloadTypeRegistry.playS2C().register(WheelResult.TYPE, WheelResult.CODEC);
 		ServerPlayNetworking.registerGlobalReceiver(Action.TYPE,
 				(payload, context) -> ShopService.handle(context.player(), payload.action(), payload.arg()));
 	}

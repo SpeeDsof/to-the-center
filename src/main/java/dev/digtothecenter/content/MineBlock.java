@@ -1,23 +1,48 @@
 package dev.digtothecenter.content;
 
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.block.state.BlockState;
 
 import dev.digtothecenter.core.Layer;
+import dev.digtothecenter.data.ModData;
 
 /** Блок шахты. layer == null у барьера и ядра. */
 public class MineBlock extends Block {
 	private final Layer layer;
 	private final boolean ore;
+	private final int requiredTier;
 
-	public MineBlock(Layer layer, boolean ore, BlockBehaviour.Properties properties) {
+	public MineBlock(Layer layer, boolean ore, int requiredTier, BlockBehaviour.Properties properties) {
 		super(properties);
 		this.layer = layer;
 		this.ore = ore;
+		this.requiredTier = requiredTier;
 	}
 
 	public Layer layer() {
 		return layer;
+	}
+
+	public int requiredTier() {
+		return requiredTier;
+	}
+
+	/** Тир, которым игрок копает прямо сейчас: рука и чужие предметы — нулевой. */
+	public static int heldTier(Player player) {
+		return player.getMainHandItem().getItem() instanceof MineToolItem tool
+				? Math.min(tool.tier().ordinal(), ModData.get(player).tool()) : 0;
+	}
+
+	@Override
+	protected float getDestroyProgress(BlockState state, Player player, BlockGetter level, BlockPos pos) {
+		if (!player.isCreative() && heldTier(player) < requiredTier) {
+			return 0.0F;
+		}
+		return super.getDestroyProgress(state, player, level, pos);
 	}
 
 	public boolean ore() {

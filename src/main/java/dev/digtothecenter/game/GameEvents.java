@@ -23,13 +23,16 @@ import net.minecraft.world.phys.AABB;
 
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 
 import dev.digtothecenter.DigToTheCenter;
 import dev.digtothecenter.core.PlayerData;
+import dev.digtothecenter.content.MineBlock;
 import dev.digtothecenter.core.Shaft;
+import dev.digtothecenter.core.ToolTier;
 import dev.digtothecenter.data.HudView;
 import dev.digtothecenter.data.ModData;
 import dev.digtothecenter.data.TeamData;
@@ -43,6 +46,31 @@ public final class GameEvents {
 	}
 
 	public static void register() {
+		// Защита площадки, допуск по инструменту и переполненный рюкзак.
+		PlayerBlockBreakEvents.BEFORE.register((world, player, pos, state, blockEntity) -> {
+			if (world.dimension() != DigToTheCenter.MINE || player.isCreative()) {
+				return true;
+			}
+			if (!(state.getBlock() instanceof MineBlock block) || MineBlock.heldTier(player) < block.requiredTier()) {
+				return false;
+			}
+			PlayerData data = ModData.get(player);
+			if (block.layer() != null && data.bagCount() >= data.capacity()) {
+				player.displayClientMessage(Component.translatable("message.digtothecenter.bag_full"), true);
+				return false;
+			}
+			return true;
+		});
+
+		AttackBlockCallback.EVENT.register((player, world, hand, pos, direction) -> {
+			if (world.isClientSide() && !player.isCreative() && world.getBlockState(pos).getBlock() instanceof MineBlock block
+					&& MineBlock.heldTier(player) < block.requiredTier()) {
+				player.displayClientMessage(Component.translatable("message.digtothecenter.need_tool",
+						Component.translatable("item.digtothecenter." + ToolTier.byIndex(block.requiredTier()).id())), true);
+			}
+			return InteractionResult.PASS;
+		});
+
 		PlayerBlockBreakEvents.AFTER.register((world, player, pos, state, blockEntity) -> {
 			if (player instanceof ServerPlayer serverPlayer) {
 				MineActions.onBreak(serverPlayer, pos, state);
@@ -116,6 +144,7 @@ public final class GameEvents {
 				|| mine.players().stream().noneMatch(Travel::atShop)) {
 			return;
 		}
+		Decor.ensure(mine);
 		int y = Shaft.SURFACE_Y + 1;
 		List<Entity> found = mine.getEntities((Entity) null, new AABB(-12, y - 2, -12, 13, y + 4, 13),
 				e -> e.getTags().contains(SHOP_TAG));
@@ -127,7 +156,9 @@ public final class GameEvents {
 		if (npc == null) {
 			return;
 		}
-		npc.setPos(0.5, y, 9.5);
+		npc.setPos(4.5, y, 9.5);
+		npc.setYRot(180.0F);
+		npc.setYHeadRot(180.0F);
 		npc.setNoAi(true);
 		npc.setInvulnerable(true);
 		npc.setSilent(true);

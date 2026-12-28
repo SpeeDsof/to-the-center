@@ -1,6 +1,11 @@
 package dev.digtothecenter.game;
 
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -8,14 +13,20 @@ import net.minecraft.sounds.SoundSource;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 
 import dev.digtothecenter.core.Economy;
+import dev.digtothecenter.core.Shaft;
 import dev.digtothecenter.core.Upgrade;
 import dev.digtothecenter.data.ModData;
+import dev.digtothecenter.data.TeamData;
 import dev.digtothecenter.net.Payloads;
 
 /** Все проверки покупок выполняются на сервере: клиенту не доверяем. */
 public final class ShopService {
 	private static final long MIN_BET = 10;
 	private static final long MAX_BET = 1_000_000_000_000L;
+
+	private static final Map<UUID, Integer> LAST_SPIN = new HashMap<>();
+	private static MinecraftServer lastRefresh;
+	private static int refreshTick;
 
 	private ShopService() {
 	}
@@ -26,6 +37,10 @@ public final class ShopService {
 		}
 		if (action.equals("surface")) {
 			Travel.toSurface(player);
+			return;
+		}
+		if (action.equals("wheel")) {
+			spin(player, arg);
 			return;
 		}
 		if (!Travel.atShop(player)) {
@@ -47,7 +62,7 @@ public final class ShopService {
 				apply(player, Economy.buyNextTool(ModData.get(player), ModData.balance(player)), "bought", "cannot_buy");
 				Travel.giveTool(player);
 			}
-			case "wheel" -> spin(player, arg);
+			case "refresh" -> refresh(player);
 			case "descend" -> Travel.toBottom(player);
 			default -> {
 			}
@@ -65,9 +80,37 @@ public final class ShopService {
 		notice(player, Component.translatable("shop.digtothecenter." + ok));
 	}
 
-	/** percent — доля баланса на ставку: 10, 50 или 100. */
+	/** Восстанавливает все слои, чтобы деньги не заканчивались. Нельзя, пока кто-то внизу. */
+	private static void refresh(ServerPlayer player) {
+		MinecraftServer server = player.level().getServer();
+		int now = server.getTickCount();
+		if (lastRefresh != null && lastRefresh == server && now - refreshTick < 1200) {
+			notice(player, Component.translatable("shop.digtothecenter.refresh_wait", (1200 - now + refreshTick) / 20));
+			return;
+		}
+		boolean someoneBelow = player.level().players().stream().anyMatch(p -> p.getY() < Shaft.SURFACE_Y);
+		if (someoneBelow) {
+			notice(player, Component.translatable("shop.digtothecenter.refresh_busy"));
+			return;
+		}
+		lastRefresh = server;
+		refreshTick = now;
+		TeamData team = ModData.team(server);
+		ModData.setTeam(server, new TeamData(0, 0, false, team.money()));
+		notice(player, Component.translatable("shop.digtothecenter.refreshed"));
+	}
+
+	/** percent — доля баланса на ставку: 10, 25, 50 или 100. */
 	private static void spin(ServerPlayer player, int percent) {
-		if (percent != 10 && percent != 50 && percent != 100) {
+		if (percent != 10 && percent != 25 && percent != 50 && percent != 100) {
+			return;
+		}
+		if (!Travel.atWheel(player)) {
+			return;
+		}
+		int now = player.level().getServer().getTickCount();
+		Integer last = LAST_SPIN.get(player.getUUID());
+		if (last != null && now >= last && now - last < 80) {
 			return;
 		}
 		long balance = ModData.balance(player);
@@ -76,9 +119,11 @@ public final class ShopService {
 			notice(player, Component.translatable("shop.digtothecenter.small_bet", MIN_BET));
 			return;
 		}
-		int multiplier = Economy.wheelMultiplier(player.getRandom().nextDouble());
-		ModData.setBalance(player, balance - bet + bet * multiplier);
-		notice(player, Component.translatable("shop.digtothecenter.wheel_result", bet, multiplier, bet * multiplier));
+		LAST_SPIN.put(player.getUUID(), now);
+		int sector = player.getRandom().nextInt(Economy.wheelSize());
+		long win = bet * Economy.wheelMultiplier(sector);
+		ModData.setBalance(player, balance - bet + win);
+		ServerPlayNetworking.send(player, new Payloads.WheelResult(sector, bet, win));
 	}
 
 	private static void notice(ServerPlayer player, Component text) {

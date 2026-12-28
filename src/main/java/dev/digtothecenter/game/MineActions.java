@@ -51,7 +51,7 @@ public final class MineActions {
 		if (player.getMainHandItem().getItem() instanceof MineToolItem tool
 				&& tool.tier().ordinal() <= ModData.get(player).tool()
 				&& tool.tier() != ToolTier.SCOOP) {
-			breakAll(player, pattern(player, tool.tier(), pos), haul);
+			breakAll(player, pattern(player, tool.tier(), pos), haul, tool.tier().ordinal());
 		}
 		reward(player, haul, false);
 	}
@@ -69,27 +69,33 @@ public final class MineActions {
 		BlockPos p = blockHit.getBlockPos();
 		Shaft.Pos target = new Shaft.Pos(p.getX(), p.getY(), p.getZ());
 		List<Shaft.Pos> area = switch (tier) {
-			case STICKY_BOMB -> Shaft.sphere(target, 3);
-			case PLASMA_CUTTER -> Shaft.column(target, 1, 14);
-			case BLACK_HOLE -> Shaft.sphere(target, 6);
-			case ORBITAL_DRILL -> Shaft.slab(target.y(), 6);
+			case STICKY_BOMB -> Shaft.sphere(target, 2);
+			case PLASMA_CUTTER -> Shaft.column(target, 1, 8);
+			case BLACK_HOLE -> Shaft.sphere(target, 4);
+			case ORBITAL_DRILL -> Shaft.slab(target.y(), 4);
 			default -> List.of();
 		};
 		Haul haul = new Haul();
-		breakAll(player, area, haul);
+		boolean direct = tier == ToolTier.BLACK_HOLE || tier == ToolTier.ORBITAL_DRILL;
+		PlayerData data = ModData.get(player);
+		if (!direct && data.bagCount() >= data.capacity()) {
+			player.displayClientMessage(Component.translatable("message.digtothecenter.bag_full"), true);
+			return false;
+		}
+		breakAll(player, area, haul, tier.ordinal());
 		if (haul.count == 0) {
 			return false;
 		}
 		ServerLevel level = player.level();
 		level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, p.getX() + 0.5, p.getY() + 1, p.getZ() + 0.5, 1, 0, 0, 0, 0);
 		level.playSound(null, p, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.PLAYERS, 0.8F, 1.0F);
-		reward(player, haul, tier == ToolTier.BLACK_HOLE || tier == ToolTier.ORBITAL_DRILL);
+		reward(player, haul, direct);
 		return true;
 	}
 
 	/** 3x3 поперёк взгляда; бур и выше — два слоя в глубину. */
 	private static List<Shaft.Pos> pattern(ServerPlayer player, ToolTier tier, BlockPos pos) {
-		int depth = tier.ordinal() >= ToolTier.PNEUMO_DRILL.ordinal() ? 2 : 1;
+		int depth = 1;
 		if (Math.abs(player.getXRot()) > 45) {
 			return Shaft.column(new Shaft.Pos(pos.getX(), pos.getY(), pos.getZ()), 1, depth);
 		}
@@ -109,11 +115,12 @@ public final class MineActions {
 		return result;
 	}
 
-	private static void breakAll(ServerPlayer player, List<Shaft.Pos> area, Haul haul) {
+	private static void breakAll(ServerPlayer player, List<Shaft.Pos> area, Haul haul, int tier) {
 		ServerLevel level = player.level();
 		for (Shaft.Pos p : area) {
 			BlockPos pos = new BlockPos(p.x(), p.y(), p.z());
-			if (level.getBlockState(pos).getBlock() instanceof MineBlock block && block.layer() != null) {
+			if (level.getBlockState(pos).getBlock() instanceof MineBlock block && block.layer() != null
+					&& block.requiredTier() <= tier) {
 				level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
 				haul.add(player, block);
 			}

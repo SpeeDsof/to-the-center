@@ -3,15 +3,18 @@ package dev.digtothecenter.client;
 import com.mojang.blaze3d.platform.InputConstants;
 
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.rendering.v1.BlockRenderLayerMap;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 
 import dev.digtothecenter.DigToTheCenter;
+import dev.digtothecenter.content.ModContent;
 import dev.digtothecenter.net.Payloads;
 
 public class DigToTheCenterClient implements ClientModInitializer {
@@ -34,11 +37,21 @@ public class DigToTheCenterClient implements ClientModInitializer {
 			}
 		});
 
+		BlockRenderLayerMap.putBlock(ModContent.WHEEL, ChunkSectionLayer.CUTOUT);
+		ClientPlayNetworking.registerGlobalReceiver(Payloads.OpenWheel.TYPE,
+				(payload, context) -> context.client().setScreen(new WheelScreen()));
+		ClientPlayNetworking.registerGlobalReceiver(Payloads.WheelResult.TYPE, (payload, context) -> {
+			if (context.client().screen instanceof WheelScreen wheel) {
+				wheel.spin(payload.sector(), payload.bet(), payload.win());
+			}
+		});
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.OpenShop.TYPE,
 				(payload, context) -> context.client().setScreen(new ShopScreen()));
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Notice.TYPE, (payload, context) -> {
 			if (context.client().screen instanceof ShopScreen shop) {
 				shop.showNotice(payload.text());
+			} else if (context.client().screen instanceof WheelScreen wheel) {
+				wheel.showNotice(payload.text());
 			}
 		});
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Victory.TYPE, (payload, context) ->

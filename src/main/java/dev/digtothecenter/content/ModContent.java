@@ -32,6 +32,7 @@ public final class ModContent {
 	public static final Map<ToolTier, Item> TOOLS = new EnumMap<>(ToolTier.class);
 	public static Block BARRIER;
 	public static Block CORE;
+	public static Block WHEEL;
 
 	private ModContent() {
 	}
@@ -48,12 +49,22 @@ public final class ModContent {
 		BARRIER = block("reinforced_bedrock", null, false, 25.0F, SoundType.DEEPSLATE, 3);
 		CORE = block("earth_core", null, false, 60.0F, SoundType.AMETHYST, 15);
 
+		WHEEL = wheel();
+
 		ResourceKey<CreativeModeTab> key = ResourceKey.create(Registries.CREATIVE_MODE_TAB, DigToTheCenter.id("main"));
 		Registry.register(BuiltInRegistries.CREATIVE_MODE_TAB, key, FabricItemGroup.builder()
 				.icon(() -> new ItemStack(TOOLS.get(ToolTier.PLASMA_CUTTER)))
 				.title(Component.translatable("itemGroup.digtothecenter"))
 				.displayItems((params, output) -> ALL_ITEMS.forEach(output::accept))
 				.build());
+	}
+
+	private static Block wheel() {
+		ResourceKey<Block> key = ResourceKey.create(Registries.BLOCK, DigToTheCenter.id("fortune_wheel"));
+		Block block = Registry.register(BuiltInRegistries.BLOCK, key, new WheelBlock(BlockBehaviour.Properties.of()
+				.setId(key).strength(-1.0F, 3_600_000.0F).sound(SoundType.WOOD).lightLevel(state -> 12).noOcclusion()));
+		item("fortune_wheel", props -> new BlockItem(block, props.useBlockDescriptionPrefix()));
+		return block;
 	}
 
 	private static Item item(String name, Function<Item.Properties, Item> factory) {
@@ -66,6 +77,7 @@ public final class ModContent {
 	private static Block block(String name, Layer layer, boolean ore, float hardness, SoundType sound, int light) {
 		ResourceKey<Block> key = ResourceKey.create(Registries.BLOCK, DigToTheCenter.id(name));
 		Block block = Registry.register(BuiltInRegistries.BLOCK, key, new MineBlock(layer, ore,
+				layer != null ? layer.requiredTier() : name.equals("earth_core") ? Layer.CORE_TIER : Layer.BARRIER_TIER,
 				BlockBehaviour.Properties.of().setId(key).strength(hardness, 1200.0F).sound(sound).lightLevel(state -> light)));
 		item(name, props -> new BlockItem(block, props.useBlockDescriptionPrefix()));
 		return block;

@@ -30,6 +30,10 @@ public final class Travel {
 				&& player.position().distanceToSqr(0.5, Shaft.SURFACE_Y + 1, 9.5) <= 12 * 12;
 	}
 
+	public static boolean atWheel(ServerPlayer player) {
+		return inMine(player) && player.position().distanceToSqr(Decor.WHEEL.getCenter()) <= 8 * 8;
+	}
+
 	public static boolean toSurface(ServerPlayer player) {
 		MinecraftServer server = player.level().getServer();
 		ServerLevel mine = server.getLevel(DigToTheCenter.MINE);

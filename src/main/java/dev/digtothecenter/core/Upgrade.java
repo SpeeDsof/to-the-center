@@ -2,11 +2,11 @@ package dev.digtothecenter.core;
 
 /** Древо навыков: у части веток есть требование к другой ветке. */
 public enum Upgrade {
-	POWER("power", 25, 1.45, 30, null, 0),
-	BACKPACK("backpack", 40, 1.45, 30, null, 0),
-	INCOME("income", 100, 1.6, 25, null, 0),
-	SPEED("speed", 200, 1.8, 10, POWER, 3),
-	LUCK("luck", 500, 1.7, 20, INCOME, 3);
+	POWER("power", 120, 1.55, 20, null, 0),
+	BACKPACK("backpack", 150, 1.55, 25, null, 0),
+	INCOME("income", 600, 1.7, 20, null, 0),
+	SPEED("speed", 900, 2.0, 10, POWER, 3),
+	LUCK("luck", 2_000, 1.8, 15, INCOME, 3);
 
 	private final String id;
 	private final long basePrice;

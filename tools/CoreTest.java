@@ -1,6 +1,5 @@
-import java.util.List;
-
 import dev.digtothecenter.core.Economy;
+import dev.digtothecenter.core.Format;
 import dev.digtothecenter.core.Layer;
 import dev.digtothecenter.core.PlayerData;
 import dev.digtothecenter.core.Shaft;
@@ -40,28 +39,33 @@ public class CoreTest {
 		check(Shaft.slab(Shaft.SURFACE_Y - Shaft.MINE_ROWS, 5).isEmpty(), "барьер не берётся способностями");
 
 		PlayerData d = PlayerData.NEW;
-		check(d.capacity() == 100 && d.multiplier() == 1.0, "старт");
+		check(d.capacity() == 60 && d.multiplier() == 1.0, "старт");
 		d = d.store(150, 300);
-		check(d.bagCount() == 100 && d.bagValue() == 200, "рюкзак переполнен");
+		check(d.bagCount() == 60 && d.bagValue() == 120, "рюкзак переполнен");
 		check(d.store(1, 5).equals(d), "в полный не лезет");
 		Economy.Result sold = Economy.sell(d, 10);
-		check(sold.ok() && sold.balance() == 210 && sold.data().bagCount() == 0 && sold.data().earned() == 200, "продажа");
-		check(!Economy.sell(sold.data(), 210).ok(), "пустой рюкзак");
-		check(!Economy.buyUpgrade(PlayerData.NEW, 24, Upgrade.POWER).ok(), "не хватает денег");
-		Economy.Result up = Economy.buyUpgrade(PlayerData.NEW, 25, Upgrade.POWER);
+		check(sold.ok() && sold.balance() == 130 && sold.data().bagCount() == 0 && sold.data().earned() == 120, "продажа");
+		check(!Economy.sell(sold.data(), 130).ok(), "пустой рюкзак");
+		check(!Economy.buyUpgrade(PlayerData.NEW, 119, Upgrade.POWER).ok(), "не хватает денег");
+		Economy.Result up = Economy.buyUpgrade(PlayerData.NEW, 120, Upgrade.POWER);
 		check(up.ok() && up.balance() == 0 && up.data().upgrade(Upgrade.POWER) == 1, "покупка");
 		check(!Economy.buyUpgrade(PlayerData.NEW, 1_000_000, Upgrade.SPEED).ok(), "ветка закрыта");
 		PlayerData three = PlayerData.NEW.levelUp(Upgrade.POWER).levelUp(Upgrade.POWER).levelUp(Upgrade.POWER);
-		check(Economy.buyUpgrade(three, 1000, Upgrade.SPEED).ok(), "ветка открыта");
-		check(Economy.buyNextTool(PlayerData.NEW, 150).data().tool() == 1, "инструмент");
+		check(Economy.buyUpgrade(three, 900, Upgrade.SPEED).ok(), "ветка открыта");
+		check(Economy.buyNextTool(PlayerData.NEW, 600).data().tool() == 1, "инструмент");
 		check(!Economy.buyNextTool(PlayerData.NEW.withTool(6), Long.MAX_VALUE).ok(), "последний инструмент");
 		check(PlayerData.NEW.mined(1, 50).level() == 2, "уровень");
-		double expected = 0;
-		for (int i = 0; i < 1000; i++) {
-			expected += Economy.wheelMultiplier((i + 0.5) / 1000) / 1000.0;
+		int[] counts = new int[11];
+		for (int i = 0; i < Economy.wheelSize(); i++) {
+			counts[Economy.wheelMultiplier(i)]++;
 		}
-		check(Math.abs(expected - 0.94) < 1e-9, "отдача колеса");
-		check(List.of(0, 2, 5, 10).contains(Economy.wheelMultiplier(0.999999)), "край колеса");
+		check(Economy.wheelSize() == 50 && counts[0] == 35 && counts[2] == 11 && counts[5] == 3 && counts[10] == 1, "секторы колеса");
+		check(Layer.STONE.requiredTier() == 1 && Layer.CORE_CRUST.requiredTier() < Layer.CORE_TIER, "допуск слоёв");
+		for (int i = 1; i < Layer.values().length; i++) {
+			check(Layer.values()[i].requiredTier() >= Layer.values()[i - 1].requiredTier(), "допуск не падает");
+		}
+		check(Format.money(950).equals("950") && Format.money(1_999).equals("1.9K") && Format.money(4_500_000).equals("4.5M"), "формат денег");
+		check(Format.money(999_999).equals("999.9K") && Format.money(Long.MAX_VALUE).equals("9.2Qi"), "границы формата");
 		System.out.println("OK, checks: " + checks);
 	}
 }

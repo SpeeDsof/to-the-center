@@ -42,14 +42,14 @@ public final class Economy {
 		return new Result(data.withTool(next), balance - ToolTier.byIndex(next).price(), true);
 	}
 
-	/** Шансы: x0 — 70%, x2 — 22%, x5 — 6%, x10 — 2%. В среднем возвращается 94% ставки. */
-	public static int wheelMultiplier(double roll) {
-		if (roll < 0.70) {
-			return 0;
-		}
-		if (roll < 0.92) {
-			return 2;
-		}
-		return roll < 0.98 ? 5 : 10;
+	/** Секторы колеса: 35 раз x0, 11 раз x2, 3 раза x5, 1 раз x10. В среднем возвращается 94% ставки. */
+	private static final int[] WHEEL = {10, 0, 0, 2, 0, 0, 0, 2, 0, 0, 2, 0, 5, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 2, 0, 5, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 5, 0, 0, 0, 2, 0, 0, 2, 0};
+
+	public static int wheelSize() {
+		return WHEEL.length;
+	}
+
+	public static int wheelMultiplier(int sector) {
+		return WHEEL[sector];
 	}
 }

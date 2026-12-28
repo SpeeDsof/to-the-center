@@ -1,9 +1,12 @@
 package dev.digtothecenter.client;
 
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
+
+import dev.digtothecenter.content.ModContent;
+import dev.digtothecenter.core.Format;
 
 public class VictoryScreen extends Screen {
 	private final long earned;
@@ -19,18 +22,20 @@ public class VictoryScreen extends Screen {
 
 	@Override
 	protected void init() {
-		addRenderableWidget(Button.builder(Component.translatable("victory.digtothecenter.continue"), b -> onClose())
-				.bounds(width / 2 - 75, height / 2 + 50, 150, 20).build());
+		addRenderableWidget(new UiButton(width / 2 - 75, height / 2 + 52, 150, 22,
+				Component.translatable("victory.digtothecenter.continue"), this::onClose)).centered = true;
 	}
 
 	@Override
-	public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-		super.render(graphics, mouseX, mouseY, delta);
-		int y = height / 2 - 50;
-		graphics.drawCenteredString(font, title, width / 2, y, 0xFFFFD447);
-		graphics.drawCenteredString(font, Component.translatable("victory.digtothecenter.earned", earned), width / 2, y + 24, 0xFF80FF80);
-		graphics.drawCenteredString(font, Component.translatable("victory.digtothecenter.blocks", blocks), width / 2, y + 40, 0xFFFFFFFF);
-		graphics.drawCenteredString(font, Component.translatable("victory.digtothecenter.level", level), width / 2, y + 56, 0xFFC78BFF);
+	public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float delta) {
+		super.renderBackground(g, mouseX, mouseY, delta);
+		int y = height / 2 - 80;
+		Ui.panel(g, width / 2 - 140, y, 280, 164, Ui.GOLD);
+		g.renderItem(new ItemStack(ModContent.CORE), width / 2 - 8, y + 12);
+		g.drawCenteredString(font, title, width / 2, y + 36, Ui.GOLD);
+		g.drawCenteredString(font, Component.translatable("victory.digtothecenter.earned", Format.money(earned)), width / 2, y + 62, Ui.GREEN);
+		g.drawCenteredString(font, Component.translatable("victory.digtothecenter.blocks", blocks), width / 2, y + 78, Ui.WHITE);
+		g.drawCenteredString(font, Component.translatable("victory.digtothecenter.level", level), width / 2, y + 94, 0xFFC78BFF);
 	}
 
 	@Override

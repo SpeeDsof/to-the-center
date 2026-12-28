@@ -1,5 +1,5 @@
 """Генерирует текстуры, модели, переводы и измерение. Запуск из корня проекта: python3 tools/gen_assets.py"""
-import json, pathlib, random, struct, zlib
+import json, math, pathlib, random, re, struct, zlib
 
 NS = "digtothecenter"
 ROOT = pathlib.Path("src/main/resources")
@@ -13,7 +13,7 @@ def write_png(path, pixels):
     path.parent.mkdir(parents=True, exist_ok=True)
     raw = b"".join(b"\0" + b"".join(bytes(p) for p in row) for row in pixels)
     chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
-    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 16, 16, 8, 6, 0, 0, 0))
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", len(pixels[0]), len(pixels), 8, 6, 0, 0, 0))
                      + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
 
 def noise(base, amount, seed):
@@ -66,9 +66,61 @@ def block(name, pixels):
     write_json(ASSETS / "models/block" / f"{name}.json", {"parent": "minecraft:block/cube_all", "textures": {"all": f"{NS}:block/{name}"}})
     write_json(ASSETS / "items" / f"{name}.json", {"model": {"type": "minecraft:model", "model": f"{NS}:block/{name}"}})
 
+def clamp(c):
+    return tuple(max(0, min(255, int(v))) for v in c)
+
+def texture(name, base, seed):
+    px = noise(base, 7, seed)
+    r = random.Random(seed + 500)
+    def shade(x, y, d):
+        x, y = x % 16, y % 16
+        px[y][x] = clamp(tuple(c + d for c in px[y][x][:3])) + (255,)
+    def paint(x, y, color):
+        px[y % 16][x % 16] = color + (255,)
+    def walk(color, count, length):
+        for _ in range(count):
+            x, y = r.randrange(16), r.randrange(16)
+            for _ in range(length):
+                paint(x, y, color)
+                x += r.choice((-1, 0, 1)); y += r.choice((0, 1))
+    if name in ("dirt", "stone", "granite"):      # камешки с тенью
+        for _ in range(9):
+            x, y = r.randrange(16), r.randrange(16)
+            for dx in range(2 + r.randrange(2)):
+                shade(x + dx, y, 28); shade(x + dx, y + 1, -28)
+    if name in ("clay", "slate"):                 # пласты
+        for y in (2, 7, 11, 14):
+            for x in range(16):
+                shade(x, y + (x // 5) % 2, -22); shade(x, y + 1 + (x // 5) % 2, 12)
+    if name == "stone":
+        walk((85, 85, 88), 3, 6)
+    if name == "obsidian":
+        walk((92, 50, 150), 5, 6)
+    if name == "magma":
+        walk((255, 120, 20), 6, 8); walk((255, 220, 80), 2, 5)
+    if name == "core_crust":
+        walk((255, 190, 40), 5, 8); walk((255, 245, 180), 2, 4)
+    for i in range(16):                           # лёгкая фаска, чтобы блоки читались
+        shade(i, 0, 10); shade(0, i, 10); shade(i, 15, -14); shade(15, i, -14)
+    return px
+
+def gems(px, color, seed):
+    r = random.Random(seed)
+    for cx, cy in ((4, 4), (11, 3), (8, 9), (3, 12), (12, 12)):
+        cx += r.randrange(-1, 2); cy += r.randrange(-1, 2)
+        for dx in range(-2, 3):
+            for dy in range(-2, 3):
+                d = abs(dx) + abs(dy)
+                if d <= 1:
+                    light = 60 if dx + dy < 0 else -40 if dx + dy > 0 else 0
+                    px[(cy + dy) % 16][(cx + dx) % 16] = clamp(tuple(c + light for c in color)) + (255,)
+                elif d == 2 and dx + dy > 0:
+                    px[(cy + dy) % 16][(cx + dx) % 16] = clamp(tuple(c // 4 for c in color)) + (255,)
+    return px
+
 for i, (name, base, ore, r, e) in enumerate(LAYERS):
-    block(name, noise(base, 14, i))
-    block(name + "_ore", spots(noise(base, 14, i), ore, 7, i + 100))
+    block(name, texture(name, base, i))
+    block(name + "_ore", gems(texture(name, base, i), ore, i + 100))
     tr(f"layer.{NS}.{name}", r, e)
     tr(f"block.{NS}.{name}", r, e)
     tr(f"block.{NS}.{name}_ore", f"Руда: {r.lower()}", f"{e} Ore")
@@ -77,32 +129,101 @@ block("earth_core", spots(noise((255, 190, 40), 35, 60), (255, 255, 230), 10, 61
 tr(f"block.{NS}.reinforced_bedrock", "Усиленный бедрок", "Reinforced Bedrock")
 tr(f"block.{NS}.earth_core", "Ядро Земли", "Earth Core")
 
-def tool_icon(index, color):
-    px = [[(0, 0, 0, 0)] * 16 for _ in range(16)]
-    def put(x, y, c):
-        if 0 <= x < 16 and 0 <= y < 16:
-            px[y][x] = c + (255,)
-    dark = tuple(c // 2 for c in color)
-    for i in range(2, 10):                       # рукоять по диагонали
-        put(i, 15 - i, (110, 80, 50)); put(i + 1, 15 - i, (70, 50, 30))
-    size = 3 + min(index, 3)                     # чем выше тир, тем массивнее голова
-    for dx in range(-size, size + 1):
-        for dy in range(-size, size + 1):
-            d = abs(dx) + abs(dy)
-            if d <= size:
-                put(10 + dx // 1, 5 + dy, color if d < size else dark)
-    if index >= 4:
-        for x, y in ((10, 5), (11, 4), (9, 6)):
-            put(x, y, (255, 255, 255))
-    if index == 5:
-        for dx in range(-2, 3):
-            for dy in range(-2, 3):
-                if abs(dx) + abs(dy) <= 3:
-                    put(10 + dx, 5 + dy, (10, 5, 20))
+def tool_icon(name, color):
+    g = {}
+    light, dark = clamp(tuple(c + 60 for c in color)), clamp(tuple(c * 0.55 for c in color))
+    wood, metal, steel = (125, 88, 52), (175, 182, 195), (95, 102, 118)
+    def disc(cx, cy, r, c, inner=0):
+        for x in range(32):
+            for y in range(32):
+                if inner <= math.hypot(x - cx, y - cy) <= r:
+                    g[(x, y)] = c
+    def line(x0, y0, x1, y1, width, c):
+        for i in range(61):
+            t = i / 60
+            disc(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, width, c)
+    if name == "scoop":
+        line(4, 28, 17, 15, 1.6, wood); disc(21, 11, 7, color); disc(20, 10, 4.5, dark); disc(19, 9, 2, color)
+    elif name == "jackhammer":
+        line(8, 4, 18, 4, 1.4, steel); line(13, 5, 13, 9, 2, steel); line(13, 10, 13, 20, 4.5, color)
+        line(11, 11, 11, 19, 1, light); line(13, 22, 13, 25, 2.4, steel); line(13, 26, 13, 30, 1.1, metal)
+    elif name == "pneumo_drill":
+        line(5, 27, 9, 20, 2.2, steel); line(9, 22, 18, 13, 5, color); line(9, 20, 15, 14, 1.2, light)
+        for i, w in enumerate((4.2, 3.4, 2.6, 1.8, 1.0)):
+            line(20 + i * 2, 11 - i * 2, 21 + i * 2, 10 - i * 2, w, metal if i % 2 == 0 else steel)
+    elif name == "sticky_bomb":
+        for cx, cy in ((10, 21), (22, 22), (16, 13)):
+            disc(cx, cy, 6.5, color); disc(cx - 2, cy - 2, 2, light); disc(cx + 2, cy + 2, 1.5, dark)
+        line(16, 7, 20, 2, 0.8, wood); disc(21, 2, 2, (255, 210, 60))
+    elif name == "plasma_cutter":
+        line(6, 27, 10, 21, 2.6, steel); line(9, 21, 19, 13, 3.6, metal); line(12, 20, 17, 16, 1.2, color)
+        line(21, 11, 29, 3, 2.4, color); line(21, 11, 29, 3, 0.8, (255, 255, 255))
+    elif name == "black_hole":
+        disc(16, 16, 14, color, 11); disc(16, 16, 10, dark, 8); disc(16, 16, 7, (12, 6, 24)); disc(16, 16, 8, light, 7)
+        for x, y in ((5, 8), (27, 22), (24, 6), (8, 25)):
+            disc(x, y, 1.2, (255, 255, 255))
+    else:  # orbital_drill
+        line(2, 9, 8, 9, 3, (60, 90, 170)); line(24, 9, 30, 9, 3, (60, 90, 170)); line(8, 9, 24, 9, 1, steel)
+        disc(16, 9, 7, metal); disc(16, 9, 3.5, color); disc(15, 8, 1.3, (255, 255, 255))
+        line(16, 17, 16, 30, 2.2, color); line(16, 17, 16, 30, 0.7, (255, 255, 220))
+        line(10, 29, 22, 29, 1, light)
+    px = [[(0, 0, 0, 0)] * 32 for _ in range(32)]
+    for x in range(32):
+        for y in range(32):
+            if (x, y) in g:
+                px[y][x] = g[(x, y)] + (255,)
+            elif any((x + dx, y + dy) in g for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+                px[y][x] = (18, 14, 24, 255)
     return px
 
+# колесо фортуны: секторы берутся из того же массива, что и на сервере
+economy = pathlib.Path("src/main/java/dev/digtothecenter/core/Economy.java").read_text(encoding="utf-8")
+sectors = [int(v) for v in re.search(r"WHEEL = \{([^}]*)\}", economy).group(1).split(",")]
+
+def wheel_texture(size=128):
+    px = [[(0, 0, 0, 0)] * size for _ in range(size)]
+    c, radius = (size - 1) / 2, size / 2 - 1
+    for x in range(size):
+        for y in range(size):
+            d = math.hypot(x - c, y - c)
+            if d > radius:
+                continue
+            a = math.degrees(math.atan2(x - c, c - y)) % 360   # по часовой от верха
+            pos = a / (360 / len(sectors))
+            i = int(pos) % len(sectors)
+            m = sectors[i]
+            col = {0: (58, 40, 62) if i % 2 else (88, 48, 66), 2: (60, 190, 90), 5: (70, 130, 255), 10: (255, 210, 50)}[m]
+            if pos - int(pos) < 0.08:
+                col = (20, 16, 30)
+            if d > radius - 6:
+                col = (240, 180, 50)
+                if int(a / 15) % 2 == 0 and radius - 4.5 < d < radius - 1.5:
+                    col = (255, 250, 220)
+            if d < 14:
+                col = (255, 210, 70) if d < 9 else (110, 70, 30)
+            px[y][x] = col + (255,)
+    return px
+
+write_png(ASSETS / "textures/block/fortune_wheel.png", wheel_texture())
+write_png(ASSETS / "textures/block/fortune_wheel_stand.png", noise((120, 80, 45), 10, 70))
+disc_face = {"uv": [0, 0, 16, 16], "texture": "#wheel"}
+def box(a, b, tex):
+    return {"from": a, "to": b, "faces": {f: {"uv": [0, 0, 4, 4], "texture": tex} for f in ("north", "south", "east", "west", "up", "down")}}
+write_json(ASSETS / "models/block/fortune_wheel.json", {
+    "parent": "minecraft:block/block",
+    "textures": {"wheel": f"{NS}:block/fortune_wheel", "stand": f"{NS}:block/fortune_wheel_stand", "particle": f"{NS}:block/fortune_wheel_stand"},
+    "elements": [
+        {"from": [-16, -16, 7], "to": [32, 32, 7.5], "faces": {"north": disc_face, "south": disc_face}},
+        box([6, -16, 8], [10, 10, 11], "#stand"),
+        box([6, 29, 5], [10, 32, 8], "#stand"),
+    ],
+})
+write_json(ASSETS / "blockstates/fortune_wheel.json", {"variants": {"": {"model": f"{NS}:block/fortune_wheel"}}})
+write_json(ASSETS / "items/fortune_wheel.json", {"model": {"type": "minecraft:model", "model": f"{NS}:block/fortune_wheel"}})
+tr(f"block.{NS}.fortune_wheel", "Колесо фортуны", "Wheel of Fortune")
+
 for i, (name, color, r, e) in enumerate(TOOLS):
-    write_png(ASSETS / "textures/item" / f"{name}.png", tool_icon(i, color))
+    write_png(ASSETS / "textures/item" / f"{name}.png", tool_icon(name, color))
     write_json(ASSETS / "models/item" / f"{name}.json", {"parent": "minecraft:item/handheld", "textures": {"layer0": f"{NS}:item/{name}"}})
     write_json(ASSETS / "items" / f"{name}.json", {"model": {"type": "minecraft:model", "model": f"{NS}:item/{name}"}})
     tr(f"item.{NS}.{name}", r, e)
@@ -111,12 +232,41 @@ for key, r, e in [
     ("itemGroup.digtothecenter", "Dig To The Center", "Dig To The Center"),
     ("entity.digtothecenter.shopkeeper", "Приёмщик", "Ore Buyer"),
     ("hud.digtothecenter.surface", "Поверхность", "Surface"),
-    ("hud.digtothecenter.depth", "Глубина: %s м", "Depth: %s m"),
-    ("hud.digtothecenter.progress", "Проходка: %s%%", "Shaft progress: %s%%"),
-    ("hud.digtothecenter.money", "Баланс: %s $", "Balance: $%s"),
-    ("hud.digtothecenter.tool", "%s, сила %s", "%s, power %s"),
-    ("hud.digtothecenter.multiplier", "Доход x%s, уровень %s", "Income x%s, level %s"),
     ("hud.digtothecenter.bag", "Рюкзак: %s/%s", "Backpack: %s/%s"),
+    ("hud.digtothecenter.depth", "Глубина: %s м", "Depth: %s m"),
+    ("hud.digtothecenter.level", "Уровень %s", "Level %s"),
+    ("message.digtothecenter.need_tool", "Слишком твёрдо! Нужен инструмент: %s", "Too hard! You need: %s"),
+    ("shop.digtothecenter.tab.sell", "Продажа", "Sell"),
+    ("shop.digtothecenter.tab.upgrades", "Улучшения", "Upgrades"),
+    ("shop.digtothecenter.tab.tools", "Инструменты", "Tools"),
+    ("shop.digtothecenter.sell", "Продать за %s $", "Sell for $%s"),
+    ("shop.digtothecenter.raw", "Цена руды: %s $", "Ore value: $%s"),
+    ("shop.digtothecenter.multiplier", "Множитель дохода: x%s", "Income multiplier: x%s"),
+    ("shop.digtothecenter.total", "Итого: %s $", "Total: $%s"),
+    ("shop.digtothecenter.upgrade_name", "%s  %s/%s", "%s  %s/%s"),
+    ("shop.digtothecenter.locked", "нужно: %s %s", "needs: %s %s"),
+    ("shop.digtothecenter.refresh", "Обновить шахту", "Refill the shaft"),
+    ("shop.digtothecenter.refreshed", "Шахта восстанавливается!", "The shaft is refilling!"),
+    ("shop.digtothecenter.refresh_busy", "Нельзя: кто-то ещё в шахте", "Someone is still down there"),
+    ("shop.digtothecenter.refresh_wait", "Подождите ещё %s с", "Wait %s more seconds"),
+    ("shop.digtothecenter.descend", "Спуститься в забой", "Return to the dig"),
+    ("upgrade.digtothecenter.power.desc", "Скорость копания: %s", "Mining speed: %s"),
+    ("upgrade.digtothecenter.backpack.desc", "Вместимость: %s", "Capacity: %s"),
+    ("upgrade.digtothecenter.income.desc", "Множитель дохода: %s", "Income multiplier: %s"),
+    ("upgrade.digtothecenter.speed.desc", "Скорость бега: %s", "Move speed: %s"),
+    ("upgrade.digtothecenter.luck.desc", "Шанс x5 за блок: %s", "x5 block chance: %s"),
+    ("tool.digtothecenter.scoop", "1 блок", "1 block"),
+    ("tool.digtothecenter.jackhammer", "3×3, камень", "3×3, stone"),
+    ("tool.digtothecenter.pneumo_drill", "3×3, гранит", "3×3, granite"),
+    ("tool.digtothecenter.sticky_bomb", "ПКМ взрыв, сланец", "RMB blast, slate"),
+    ("tool.digtothecenter.plasma_cutter", "ПКМ столб, обсидиан", "RMB beam, obsidian"),
+    ("tool.digtothecenter.black_hole", "ПКМ дыра, до дна", "RMB void, to bottom"),
+    ("tool.digtothecenter.orbital_drill", "ПКМ слой, ядро", "RMB strike, core"),
+    ("wheel.digtothecenter.title", "Колесо фортуны", "Wheel of Fortune"),
+    ("wheel.digtothecenter.all_in", "Всё", "All in"),
+    ("wheel.digtothecenter.spinning", "Крутится...", "Spinning..."),
+    ("wheel.digtothecenter.win", "Выигрыш x%s: %s $!", "You won x%s: $%s!"),
+    ("wheel.digtothecenter.lose", "Ставка %s $ сгорела", "You lost $%s"),
     ("message.digtothecenter.no_mine", "Измерение шахты не найдено. Перезайдите в мир.", "Mine dimension not found. Rejoin the world."),
     ("message.digtothecenter.no_return", "Точка возврата не сохранена", "No return point saved"),
     ("message.digtothecenter.inventory_full", "Освободите слот для инструмента", "Free a slot for your tool"),
@@ -125,16 +275,8 @@ for key, r, e in [
     ("message.digtothecenter.bag_full", "Рюкзак полон! U — наверх, продать", "Backpack full! Press U to go sell"),
     ("message.digtothecenter.victory", "%s пробил ядро Земли! Шахта пройдена!", "%s broke the Earth Core! The mine is complete!"),
     ("shop.digtothecenter.title", "Приёмщик и магазин", "Ore Buyer & Shop"),
-    ("shop.digtothecenter.sell", "Продать всё (%s блоков) за %s $", "Sell all (%s blocks) for $%s"),
-    ("shop.digtothecenter.upgrade", "%s %s — %s $", "%s %s — $%s"),
-    ("shop.digtothecenter.maxed", "%s — максимум", "%s — maxed"),
-    ("shop.digtothecenter.locked", "%s: нужно %s %s", "%s: needs %s %s"),
-    ("shop.digtothecenter.tool", "%s — %s $", "%s — $%s"),
-    ("shop.digtothecenter.all_tools", "Все инструменты куплены", "All tools owned"),
-    ("shop.digtothecenter.wheel", "Колесо фортуны, ставка:", "Wheel of fortune, bet:"),
     ("shop.digtothecenter.bet", "%s%%", "%s%%"),
     ("shop.digtothecenter.odds", "x0 70%%  x2 22%%  x5 6%%  x10 2%%", "x0 70%%  x2 22%%  x5 6%%  x10 2%%"),
-    ("shop.digtothecenter.descend", "Спуститься в забой", "Return to the dig"),
     ("shop.digtothecenter.sold", "Продано!", "Sold!"),
     ("shop.digtothecenter.bought", "Куплено!", "Purchased!"),
     ("shop.digtothecenter.nothing_to_sell", "Рюкзак пуст", "Backpack is empty"),

@@ -2,27 +2,33 @@ package dev.digtothecenter.core;
 
 /** Слои шахты сверху вниз. */
 public enum Layer {
-	DIRT("dirt", 0.6F, 1, 0xFFB58A5A),
-	CLAY("clay", 1.0F, 2, 0xFFA9B4C2),
-	STONE("stone", 2.0F, 4, 0xFFB8B8B8),
-	GRANITE("granite", 3.0F, 8, 0xFFD08A70),
-	SLATE("slate", 4.5F, 16, 0xFF7F8290),
-	OBSIDIAN("obsidian", 8.0F, 32, 0xFF9A6BFF),
-	MAGMA("magma", 6.0F, 64, 0xFFFF7A30),
-	CORE_CRUST("core_crust", 10.0F, 128, 0xFFFFD447);
+	DIRT("dirt", 0.8F, 1, 0, 0xFFB58A5A),
+	CLAY("clay", 1.6F, 2, 0, 0xFFA9B4C2),
+	STONE("stone", 3.0F, 5, 1, 0xFFB8B8B8),
+	GRANITE("granite", 6.0F, 12, 2, 0xFFD08A70),
+	SLATE("slate", 10.0F, 28, 3, 0xFF7F8290),
+	OBSIDIAN("obsidian", 18.0F, 65, 4, 0xFF9A6BFF),
+	MAGMA("magma", 24.0F, 150, 5, 0xFFFF7A30),
+	CORE_CRUST("core_crust", 36.0F, 320, 5, 0xFFFFD447);
+
+	/** Тир инструмента (номер с нуля) для барьера и ядра. */
+	public static final int BARRIER_TIER = 5;
+	public static final int CORE_TIER = 6;
 
 	/** Во сколько раз рудный блок дороже обычного. */
-	public static final int ORE_VALUE = 8;
+	public static final int ORE_VALUE = 6;
 
 	private final String id;
 	private final float hardness;
 	private final int value;
+	private final int requiredTier;
 	private final int color;
 
-	Layer(String id, float hardness, int value, int color) {
+	Layer(String id, float hardness, int value, int requiredTier, int color) {
 		this.id = id;
 		this.hardness = hardness;
 		this.value = value;
+		this.requiredTier = requiredTier;
 		this.color = color;
 	}
 
@@ -36,6 +42,11 @@ public enum Layer {
 
 	public int value() {
 		return value;
+	}
+
+	/** Младший тир инструмента, которым берётся этот слой. */
+	public int requiredTier() {
+		return requiredTier;
 	}
 
 	public int color() {

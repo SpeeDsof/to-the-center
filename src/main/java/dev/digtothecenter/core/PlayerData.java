@@ -23,20 +23,20 @@ public record PlayerData(long money, long earned, long xp, int level, long block
 
 	public long capacity() {
 		long l = upgrade(Upgrade.BACKPACK);
-		return 100 * (1 + l) * (2 + l) / 2;
+		return 60 + 40 * l + 8 * l * l;
 	}
 
 	public double multiplier() {
-		return 1 + 0.25 * upgrade(Upgrade.INCOME) + 0.02 * (level - 1);
+		return 1 + 0.15 * upgrade(Upgrade.INCOME) + 0.01 * (level - 1);
 	}
 
 	/** Прибавка к скорости ломания: 0.3 означает +30%. */
 	public double powerBonus() {
-		return 0.3 * upgrade(Upgrade.POWER);
+		return 0.1 * upgrade(Upgrade.POWER);
 	}
 
 	public double speedBonus() {
-		return 0.06 * upgrade(Upgrade.SPEED);
+		return 0.04 * upgrade(Upgrade.SPEED);
 	}
 
 	public double luckChance() {
