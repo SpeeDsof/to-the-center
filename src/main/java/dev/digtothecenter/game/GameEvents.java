@@ -96,6 +96,7 @@ public final class GameEvents {
 
 	private static void tick(MinecraftServer server) {
 		ShaftGenerator.tick(server);
+		Bonuses.tick(server);
 		if (++ticks % 10 != 0) {
 			return;
 		}
@@ -114,7 +115,8 @@ public final class GameEvents {
 			if (inMine) {
 				player.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 400, 0, true, false, false));
 			}
-			HudView view = new HudView(ModData.balance(player), ModData.team(server).deepest());
+			HudView view = new HudView(ModData.balance(player), ModData.team(server).deepest(),
+					Bonuses.combo(player), Bonuses.rushSeconds());
 			if (!view.equals(player.getAttached(ModData.VIEW))) {
 				player.setAttached(ModData.VIEW, view);
 			}

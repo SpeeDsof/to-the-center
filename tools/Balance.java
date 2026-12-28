@@ -22,7 +22,7 @@ public class Balance {
 				double perHit = tool == ToolTier.SCOOP ? 1 : 6; // 3x3 с учётом краёв и повторов
 				seconds += blocks / perHit * (ticks / 20 + 0.35);
 				double value = blocks * layer.value() * (0.96 + 0.04 * Layer.ORE_VALUE) * (1 + 4 * data.luckChance());
-				long gain = Math.round(value * data.multiplier());
+				long gain = Math.round(value * data.multiplier() * 1.4);
 				money += gain;
 				seconds += 15 * value / layer.value() / data.capacity(); // походы к приёмщику
 				data = data.mined((long) blocks, (long) blocks * (layer.ordinal() + 1));

@@ -147,6 +147,7 @@ public final class MineActions {
 	private static void reward(ServerPlayer player, Haul haul, boolean direct) {
 		PlayerData before = ModData.get(player);
 		PlayerData after = before.mined(haul.count, haul.xp);
+		haul.value = Math.round(haul.value * Bonuses.hit(player));
 		if (direct) {
 			long gain = Economy.sellPrice(after, haul.value);
 			ModData.set(player, after.addEarned(gain));

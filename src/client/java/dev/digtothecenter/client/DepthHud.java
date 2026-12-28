@@ -8,11 +8,13 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.Util;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 import dev.digtothecenter.DigToTheCenter;
 import dev.digtothecenter.content.ModContent;
+import dev.digtothecenter.core.Combo;
 import dev.digtothecenter.core.Format;
 import dev.digtothecenter.core.Layer;
 import dev.digtothecenter.core.PlayerData;
@@ -26,6 +28,9 @@ final class DepthHud {
 	private static final int W = 146;
 	private static final int GAUGE = 128;
 	private static boolean visible = true;
+	private static long lastTotal = -1;
+	private static long gain;
+	private static long gainTime;
 
 	private DepthHud() {
 	}
@@ -63,7 +68,39 @@ final class DepthHud {
 		g.renderItem(new ItemStack(ModContent.TOOLS.get(tool)), 9, 72);
 		g.drawString(font, Component.translatable("item.digtothecenter." + tool.id()), 30, 76, 0xFF9FD8FF, true);
 
+		bonuses(g, font, data, view);
 		gauge(g, font, data, view, Shaft.depthOf(player.getY()), g.guiWidth());
+	}
+
+	/** Комбо, лихорадка и всплывающая ценность добычи. */
+	private static void bonuses(GuiGraphics g, Font font, PlayerData data, HudView view) {
+		long now = Util.getMillis();
+		long total = data.bagValue() + data.earned();
+		if (lastTotal >= 0 && total > lastTotal) {
+			gain = now - gainTime < 600 ? gain + total - lastTotal : total - lastTotal;
+			gainTime = now;
+		}
+		lastTotal = total;
+
+		int cx = g.guiWidth() / 2;
+		int cy = g.guiHeight() / 2;
+		long age = now - gainTime;
+		if (age < 900) {
+			int alpha = (int) (255 * Math.min(1.0, (900 - age) / 400.0));
+			if (alpha > 8) {
+				g.drawString(font, "+" + Format.money(gain) + " $", cx + 14, cy - 6 - (int) (age / 60),
+						alpha << 24 | 0x6BE675, true);
+			}
+		}
+		if (view.combo() > 3) {
+			Component text = Component.translatable("hud.digtothecenter.combo", view.combo(),
+					String.format(Locale.ROOT, "%.2f", Combo.multiplier(view.combo())));
+			g.drawCenteredString(font, text, cx, cy + 18, 0xFFFF9A3C);
+		}
+		if (view.rushSeconds() > 0) {
+			Component text = Component.translatable("hud.digtothecenter.rush", view.rushSeconds());
+			g.drawCenteredString(font, text, cx, 24, now / 300 % 2 == 0 ? Ui.GOLD : 0xFFFFFFFF);
+		}
 	}
 
 	private static void gauge(GuiGraphics g, Font font, PlayerData data, HudView view, int depth, int screenWidth) {

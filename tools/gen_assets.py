@@ -69,53 +69,60 @@ def block(name, pixels):
 def clamp(c):
     return tuple(max(0, min(255, int(v))) for v in c)
 
+def cells(seed, count, stretch=1.0):
+    """Бесшовная мозаика Вороного 32x32: номер камня и расстояние до шва."""
+    r = random.Random(seed)
+    points = [(r.random() * 32, r.random() * 32) for _ in range(count)]
+    out = {}
+    for x in range(32):
+        for y in range(32):
+            d = sorted((math.hypot(min(abs(x - px), 32 - abs(x - px)) / stretch, min(abs(y - py), 32 - abs(y - py))), i)
+                       for i, (px, py) in enumerate(points))
+            out[x, y] = (d[0][1], d[1][0] - d[0][0])
+    return out
+
+# число камней, вытянутость, цвет шва (None — просто тень)
+STYLE = {"dirt": (26, 1.0, None), "clay": (14, 2.6, None), "stone": (13, 1.3, None), "granite": (34, 1.0, None),
+         "slate": (16, 3.2, None), "obsidian": (9, 1.0, (130, 70, 220)), "magma": (11, 1.0, (255, 150, 30)),
+         "core_crust": (10, 1.0, (255, 215, 70))}
+
 def texture(name, base, seed):
-    px = noise(base, 7, seed)
+    count, stretch, seam = STYLE[name]
+    grid = cells(seed, count, stretch)
     r = random.Random(seed + 500)
-    def shade(x, y, d):
-        x, y = x % 16, y % 16
-        px[y][x] = clamp(tuple(c + d for c in px[y][x][:3])) + (255,)
-    def paint(x, y, color):
-        px[y % 16][x % 16] = color + (255,)
-    def walk(color, count, length):
-        for _ in range(count):
-            x, y = r.randrange(16), r.randrange(16)
-            for _ in range(length):
-                paint(x, y, color)
-                x += r.choice((-1, 0, 1)); y += r.choice((0, 1))
-    if name in ("dirt", "stone", "granite"):      # камешки с тенью
-        for _ in range(9):
-            x, y = r.randrange(16), r.randrange(16)
-            for dx in range(2 + r.randrange(2)):
-                shade(x + dx, y, 28); shade(x + dx, y + 1, -28)
-    if name in ("clay", "slate"):                 # пласты
-        for y in (2, 7, 11, 14):
-            for x in range(16):
-                shade(x, y + (x // 5) % 2, -22); shade(x, y + 1 + (x // 5) % 2, 12)
-    if name == "stone":
-        walk((85, 85, 88), 3, 6)
-    if name == "obsidian":
-        walk((92, 50, 150), 5, 6)
-    if name == "magma":
-        walk((255, 120, 20), 6, 8); walk((255, 220, 80), 2, 5)
-    if name == "core_crust":
-        walk((255, 190, 40), 5, 8); walk((255, 245, 180), 2, 4)
-    for i in range(16):                           # лёгкая фаска, чтобы блоки читались
-        shade(i, 0, 10); shade(0, i, 10); shade(i, 15, -14); shade(15, i, -14)
+    tone = [r.randint(-16, 16) for _ in range(count)]
+    px = []
+    for y in range(32):
+        row = []
+        for x in range(32):
+            i, edge = grid[x, y]
+            if edge < 1.0:
+                if seam:
+                    color = seam if edge < 0.55 else tuple((a + b) // 2 for a, b in zip(seam, base))
+                else:
+                    color = tuple(c - 34 for c in base)
+            else:
+                # свет сверху слева: камни выглядят объёмными
+                lit = 20 if grid[(x - 1) % 32, (y - 1) % 32][1] < 1.0 else -16 if grid[(x + 1) % 32, (y + 1) % 32][1] < 1.0 else 0
+                color = tuple(c + tone[i] + lit + r.randint(-5, 5) for c in base)
+            row.append(clamp(color) + (255,))
+        px.append(row)
     return px
 
 def gems(px, color, seed):
     r = random.Random(seed)
-    for cx, cy in ((4, 4), (11, 3), (8, 9), (3, 12), (12, 12)):
+    for cx, cy, size in ((8, 8, 5), (23, 6, 3), (17, 19, 4), (6, 25, 3), (26, 25, 4)):
         cx += r.randrange(-1, 2); cy += r.randrange(-1, 2)
-        for dx in range(-2, 3):
-            for dy in range(-2, 3):
-                d = abs(dx) + abs(dy)
-                if d <= 1:
-                    light = 60 if dx + dy < 0 else -40 if dx + dy > 0 else 0
-                    px[(cy + dy) % 16][(cx + dx) % 16] = clamp(tuple(c + light for c in color)) + (255,)
-                elif d == 2 and dx + dy > 0:
-                    px[(cy + dy) % 16][(cx + dx) % 16] = clamp(tuple(c // 4 for c in color)) + (255,)
+        for dx in range(-size - 1, size + 2):
+            for dy in range(-size - 1, size + 2):
+                d = abs(dx) + abs(dy) * 0.8
+                x, y = (cx + dx) % 32, (cy + dy) % 32
+                if d <= size:
+                    light = 85 if dx < 0 and dy <= 0 else 20 if dx >= 0 and dy < 0 else -25 if dx < 0 else -65
+                    px[y][x] = clamp(tuple(c + light for c in color)) + (255,)
+                elif d <= size + 1.3:
+                    px[y][x] = clamp(tuple(c // 5 for c in color)) + (255,)
+        px[(cy - size // 2) % 32][(cx - 1) % 32] = (255, 255, 255, 255)
     return px
 
 for i, (name, base, ore, r, e) in enumerate(LAYERS):
@@ -128,53 +135,6 @@ block("reinforced_bedrock", spots(noise((45, 45, 50), 30, 50), (120, 20, 20), 5,
 block("earth_core", spots(noise((255, 190, 40), 35, 60), (255, 255, 230), 10, 61))
 tr(f"block.{NS}.reinforced_bedrock", "Усиленный бедрок", "Reinforced Bedrock")
 tr(f"block.{NS}.earth_core", "Ядро Земли", "Earth Core")
-
-def tool_icon(name, color):
-    g = {}
-    light, dark = clamp(tuple(c + 60 for c in color)), clamp(tuple(c * 0.55 for c in color))
-    wood, metal, steel = (125, 88, 52), (175, 182, 195), (95, 102, 118)
-    def disc(cx, cy, r, c, inner=0):
-        for x in range(32):
-            for y in range(32):
-                if inner <= math.hypot(x - cx, y - cy) <= r:
-                    g[(x, y)] = c
-    def line(x0, y0, x1, y1, width, c):
-        for i in range(61):
-            t = i / 60
-            disc(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, width, c)
-    if name == "scoop":
-        line(4, 28, 17, 15, 1.6, wood); disc(21, 11, 7, color); disc(20, 10, 4.5, dark); disc(19, 9, 2, color)
-    elif name == "jackhammer":
-        line(8, 4, 18, 4, 1.4, steel); line(13, 5, 13, 9, 2, steel); line(13, 10, 13, 20, 4.5, color)
-        line(11, 11, 11, 19, 1, light); line(13, 22, 13, 25, 2.4, steel); line(13, 26, 13, 30, 1.1, metal)
-    elif name == "pneumo_drill":
-        line(5, 27, 9, 20, 2.2, steel); line(9, 22, 18, 13, 5, color); line(9, 20, 15, 14, 1.2, light)
-        for i, w in enumerate((4.2, 3.4, 2.6, 1.8, 1.0)):
-            line(20 + i * 2, 11 - i * 2, 21 + i * 2, 10 - i * 2, w, metal if i % 2 == 0 else steel)
-    elif name == "sticky_bomb":
-        for cx, cy in ((10, 21), (22, 22), (16, 13)):
-            disc(cx, cy, 6.5, color); disc(cx - 2, cy - 2, 2, light); disc(cx + 2, cy + 2, 1.5, dark)
-        line(16, 7, 20, 2, 0.8, wood); disc(21, 2, 2, (255, 210, 60))
-    elif name == "plasma_cutter":
-        line(6, 27, 10, 21, 2.6, steel); line(9, 21, 19, 13, 3.6, metal); line(12, 20, 17, 16, 1.2, color)
-        line(21, 11, 29, 3, 2.4, color); line(21, 11, 29, 3, 0.8, (255, 255, 255))
-    elif name == "black_hole":
-        disc(16, 16, 14, color, 11); disc(16, 16, 10, dark, 8); disc(16, 16, 7, (12, 6, 24)); disc(16, 16, 8, light, 7)
-        for x, y in ((5, 8), (27, 22), (24, 6), (8, 25)):
-            disc(x, y, 1.2, (255, 255, 255))
-    else:  # orbital_drill
-        line(2, 9, 8, 9, 3, (60, 90, 170)); line(24, 9, 30, 9, 3, (60, 90, 170)); line(8, 9, 24, 9, 1, steel)
-        disc(16, 9, 7, metal); disc(16, 9, 3.5, color); disc(15, 8, 1.3, (255, 255, 255))
-        line(16, 17, 16, 30, 2.2, color); line(16, 17, 16, 30, 0.7, (255, 255, 220))
-        line(10, 29, 22, 29, 1, light)
-    px = [[(0, 0, 0, 0)] * 32 for _ in range(32)]
-    for x in range(32):
-        for y in range(32):
-            if (x, y) in g:
-                px[y][x] = g[(x, y)] + (255,)
-            elif any((x + dx, y + dy) in g for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
-                px[y][x] = (18, 14, 24, 255)
-    return px
 
 # колесо фортуны: секторы берутся из того же массива, что и на сервере
 economy = pathlib.Path("src/main/java/dev/digtothecenter/core/Economy.java").read_text(encoding="utf-8")
@@ -222,11 +182,7 @@ write_json(ASSETS / "blockstates/fortune_wheel.json", {"variants": {"": {"model"
 write_json(ASSETS / "items/fortune_wheel.json", {"model": {"type": "minecraft:model", "model": f"{NS}:block/fortune_wheel"}})
 tr(f"block.{NS}.fortune_wheel", "Колесо фортуны", "Wheel of Fortune")
 
-for i, (name, color, r, e) in enumerate(TOOLS):
-    write_png(ASSETS / "textures/item" / f"{name}.png", tool_icon(name, color))
-    write_json(ASSETS / "models/item" / f"{name}.json", {"parent": "minecraft:item/handheld", "textures": {"layer0": f"{NS}:item/{name}"}})
-    write_json(ASSETS / "items" / f"{name}.json", {"model": {"type": "minecraft:model", "model": f"{NS}:item/{name}"}})
-    tr(f"item.{NS}.{name}", r, e)
+exec(pathlib.Path("tools/tool_models.py").read_text(encoding="utf-8"))
 
 for key, r, e in [
     ("itemGroup.digtothecenter", "Dig To The Center", "Dig To The Center"),
@@ -234,6 +190,9 @@ for key, r, e in [
     ("hud.digtothecenter.surface", "Поверхность", "Surface"),
     ("hud.digtothecenter.bag", "Рюкзак: %s/%s", "Backpack: %s/%s"),
     ("hud.digtothecenter.depth", "Глубина: %s м", "Depth: %s m"),
+    ("hud.digtothecenter.combo", "Комбо %s  x%s", "Combo %s  x%s"),
+    ("hud.digtothecenter.rush", "ЗОЛОТАЯ ЛИХОРАДКА x2 — %s с", "GOLD RUSH x2 — %ss"),
+    ("message.digtothecenter.rush", "Золотая лихорадка! 30 секунд вся добыча стоит вдвое.", "Gold rush! All loot is worth double for 30 seconds."),
     ("hud.digtothecenter.level", "Уровень %s", "Level %s"),
     ("message.digtothecenter.need_tool", "Слишком твёрдо! Нужен инструмент: %s", "Too hard! You need: %s"),
     ("shop.digtothecenter.tab.sell", "Продажа", "Sell"),

@@ -2,14 +2,14 @@ package dev.digtothecenter.core;
 
 /** Слои шахты сверху вниз. */
 public enum Layer {
-	DIRT("dirt", 0.8F, 1, 0, 0xFFB58A5A),
-	CLAY("clay", 1.6F, 2, 0, 0xFFA9B4C2),
-	STONE("stone", 3.0F, 5, 1, 0xFFB8B8B8),
-	GRANITE("granite", 6.0F, 12, 2, 0xFFD08A70),
-	SLATE("slate", 10.0F, 28, 3, 0xFF7F8290),
-	OBSIDIAN("obsidian", 18.0F, 65, 4, 0xFF9A6BFF),
-	MAGMA("magma", 24.0F, 150, 5, 0xFFFF7A30),
-	CORE_CRUST("core_crust", 36.0F, 320, 5, 0xFFFFD447);
+	DIRT("dirt", 0.6F, 2, 0, 0xFFB58A5A),
+	CLAY("clay", 1.0F, 4, 0, 0xFFA9B4C2),
+	STONE("stone", 1.8F, 10, 1, 0xFFB8B8B8),
+	GRANITE("granite", 3.0F, 24, 2, 0xFFD08A70),
+	SLATE("slate", 4.0F, 55, 3, 0xFF7F8290),
+	OBSIDIAN("obsidian", 6.0F, 120, 4, 0xFF9A6BFF),
+	MAGMA("magma", 7.0F, 260, 5, 0xFFFF7A30),
+	CORE_CRUST("core_crust", 9.0F, 550, 5, 0xFFFFD447);
 
 	/** Тир инструмента (номер с нуля) для барьера и ядра. */
 	public static final int BARRIER_TIER = 5;

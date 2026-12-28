@@ -2,13 +2,13 @@ package dev.digtothecenter.core;
 
 /** Инструменты по порядку покупки. */
 public enum ToolTier {
-	SCOOP("scoop", 0, 1.5F, 0),
-	JACKHAMMER("jackhammer", 600, 3, 0),
-	PNEUMO_DRILL("pneumo_drill", 5_000, 6, 0),
-	STICKY_BOMB("sticky_bomb", 30_000, 8, 160),
-	PLASMA_CUTTER("plasma_cutter", 180_000, 12, 200),
-	BLACK_HOLE("black_hole", 900_000, 16, 400),
-	ORBITAL_DRILL("orbital_drill", 4_500_000, 24, 900);
+	SCOOP("scoop", 0, 2.5F, 0),
+	JACKHAMMER("jackhammer", 250, 5, 0),
+	PNEUMO_DRILL("pneumo_drill", 2_000, 9, 0),
+	STICKY_BOMB("sticky_bomb", 8_000, 12, 50),
+	PLASMA_CUTTER("plasma_cutter", 30_000, 18, 60),
+	BLACK_HOLE("black_hole", 100_000, 24, 100),
+	ORBITAL_DRILL("orbital_drill", 350_000, 36, 200);
 
 	private final String id;
 	private final long price;

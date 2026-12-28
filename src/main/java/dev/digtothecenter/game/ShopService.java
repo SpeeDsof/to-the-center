@@ -84,8 +84,8 @@ public final class ShopService {
 	private static void refresh(ServerPlayer player) {
 		MinecraftServer server = player.level().getServer();
 		int now = server.getTickCount();
-		if (lastRefresh != null && lastRefresh == server && now - refreshTick < 1200) {
-			notice(player, Component.translatable("shop.digtothecenter.refresh_wait", (1200 - now + refreshTick) / 20));
+		if (lastRefresh != null && lastRefresh == server && now - refreshTick < 400) {
+			notice(player, Component.translatable("shop.digtothecenter.refresh_wait", (400 - now + refreshTick) / 20));
 			return;
 		}
 		boolean someoneBelow = player.level().players().stream().anyMatch(p -> p.getY() < Shaft.SURFACE_Y);

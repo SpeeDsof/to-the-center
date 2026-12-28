@@ -38,7 +38,9 @@ public final class ModData {
 
 	private static final Codec<HudView> VIEW_CODEC = RecordCodecBuilder.create(i -> i.group(
 			Codec.LONG.fieldOf("balance").forGetter(HudView::balance),
-			Codec.INT.fieldOf("team_depth").forGetter(HudView::teamDepth)
+			Codec.INT.fieldOf("team_depth").forGetter(HudView::teamDepth),
+			Codec.INT.fieldOf("combo").forGetter(HudView::combo),
+			Codec.INT.fieldOf("rush_seconds").forGetter(HudView::rushSeconds)
 	).apply(i, HudView::new));
 
 	public static final AttachmentType<PlayerData> PLAYER = AttachmentRegistry.create(
