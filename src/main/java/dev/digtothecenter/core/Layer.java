@@ -1,64 +1,52 @@
 package dev.digtothecenter.core;
 
-/** Слои Земли. Глубина отсчитывается в блоках вниз от поверхности. */
+/** Слои шахты сверху вниз. */
 public enum Layer {
-	SURFACE("surface", 0, 15, 1, 0xFF7CCF4F),
-	TOPSOIL("topsoil", 10, 16, 1, 0xFFB58A5A),
-	STONE_STRATA("stone_strata", 30, 18, 2, 0xFFB0B0B0),
-	DEEP_CAVES("deep_caves", 80, 22, 3, 0xFF7F8FA6),
-	IRON_DEPOSITS("iron_deposits", 160, 28, 4, 0xFFD8AF93),
-	GOLD_VEINS("gold_veins", 260, 35, 6, 0xFFFFD447),
-	DIAMOND_DEPOSITS("diamond_deposits", 380, 44, 8, 0xFF5CE1E6),
-	DEEP_CRYSTALS("deep_crystals", 520, 55, 11, 0xFFC78BFF),
-	MAGMA_CAVES("magma_caves", 700, 90, 15, 0xFFFF7A30),
-	HOT_MANTLE("hot_mantle", 900, 180, 20, 0xFFFF5030),
-	LOWER_MANTLE("lower_mantle", 1150, 350, 28, 0xFFE0304A),
-	OUTER_CORE("outer_core", 1450, 700, 38, 0xFFFFA020),
-	INNER_CORE("inner_core", 1850, 1200, 52, 0xFFFFE680),
-	EARTH_CENTER("earth_center", 2400, 2000, 75, 0xFFFFFFFF);
+	DIRT("dirt", 0.6F, 1, 0xFFB58A5A),
+	CLAY("clay", 1.0F, 2, 0xFFA9B4C2),
+	STONE("stone", 2.0F, 4, 0xFFB8B8B8),
+	GRANITE("granite", 3.0F, 8, 0xFFD08A70),
+	SLATE("slate", 4.5F, 16, 0xFF7F8290),
+	OBSIDIAN("obsidian", 8.0F, 32, 0xFF9A6BFF),
+	MAGMA("magma", 6.0F, 64, 0xFFFF7A30),
+	CORE_CRUST("core_crust", 10.0F, 128, 0xFFFFD447);
+
+	/** Во сколько раз рудный блок дороже обычного. */
+	public static final int ORE_VALUE = 8;
 
 	private final String id;
-	private final int startDepth;
-	private final int temperature;
-	private final int xpPerBlock;
+	private final float hardness;
+	private final int value;
 	private final int color;
 
-	Layer(String id, int startDepth, int temperature, int xpPerBlock, int color) {
+	Layer(String id, float hardness, int value, int color) {
 		this.id = id;
-		this.startDepth = startDepth;
-		this.temperature = temperature;
-		this.xpPerBlock = xpPerBlock;
+		this.hardness = hardness;
+		this.value = value;
 		this.color = color;
 	}
 
-	public String translationKey() {
-		return "layer.digtothecenter." + id;
+	public String id() {
+		return id;
 	}
 
-	public int startDepth() {
-		return startDepth;
+	public float hardness() {
+		return hardness;
 	}
 
-	/** Температура в начале слоя, градусы Цельсия. */
-	public int temperature() {
-		return temperature;
-	}
-
-	public int xpPerBlock() {
-		return xpPerBlock;
+	public int value() {
+		return value;
 	}
 
 	public int color() {
 		return color;
 	}
 
-	public static Layer atDepth(int depth) {
-		Layer result = SURFACE;
-		for (Layer layer : values()) {
-			if (depth >= layer.startDepth) {
-				result = layer;
-			}
-		}
-		return result;
+	public String translationKey() {
+		return "layer.digtothecenter." + id;
+	}
+
+	public static Layer atRow(int row) {
+		return values()[Math.clamp(row / Shaft.LAYER_HEIGHT, 0, values().length - 1)];
 	}
 }

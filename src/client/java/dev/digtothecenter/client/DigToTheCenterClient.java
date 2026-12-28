@@ -3,31 +3,47 @@ package dev.digtothecenter.client;
 import com.mojang.blaze3d.platform.InputConstants;
 
 import net.minecraft.client.KeyMapping;
-import net.minecraft.resources.Identifier;
 
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 
 import dev.digtothecenter.DigToTheCenter;
+import dev.digtothecenter.net.Payloads;
 
 public class DigToTheCenterClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
-		KeyMapping.Category category = KeyMapping.Category.register(
-				Identifier.fromNamespaceAndPath(DigToTheCenter.MOD_ID, "main"));
+		KeyMapping.Category category = KeyMapping.Category.register(DigToTheCenter.id("main"));
 		KeyMapping toggleHud = KeyBindingHelper.registerKeyBinding(new KeyMapping(
 				"key.digtothecenter.toggle_hud", InputConstants.Type.KEYSYM, InputConstants.KEY_H, category));
+		KeyMapping surface = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+				"key.digtothecenter.surface", InputConstants.Type.KEYSYM, InputConstants.KEY_U, category));
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			while (toggleHud.consumeClick()) {
 				DepthHud.toggle();
 			}
+			while (surface.consumeClick()) {
+				if (client.player != null && client.player.level().dimension() == DigToTheCenter.MINE) {
+					ClientPlayNetworking.send(new Payloads.Action("surface", 0));
+				}
+			}
 		});
 
-		HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,
-				Identifier.fromNamespaceAndPath(DigToTheCenter.MOD_ID, "depth_hud"), DepthHud::render);
+		ClientPlayNetworking.registerGlobalReceiver(Payloads.OpenShop.TYPE,
+				(payload, context) -> context.client().setScreen(new ShopScreen()));
+		ClientPlayNetworking.registerGlobalReceiver(Payloads.Notice.TYPE, (payload, context) -> {
+			if (context.client().screen instanceof ShopScreen shop) {
+				shop.showNotice(payload.text());
+			}
+		});
+		ClientPlayNetworking.registerGlobalReceiver(Payloads.Victory.TYPE, (payload, context) ->
+				context.client().setScreen(new VictoryScreen(payload.earned(), payload.blocks(), payload.level())));
+
+		HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, DigToTheCenter.id("depth_hud"), DepthHud::render);
 	}
 }

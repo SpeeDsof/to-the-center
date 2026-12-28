@@ -1,0 +1,72 @@
+package dev.digtothecenter.net;
+
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentSerialization;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+
+import dev.digtothecenter.DigToTheCenter;
+import dev.digtothecenter.game.ShopService;
+
+public final class Payloads {
+	public record Action(String action, int arg) implements CustomPacketPayload {
+		public static final CustomPacketPayload.Type<Action> TYPE = new CustomPacketPayload.Type<>(DigToTheCenter.id("action"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, Action> CODEC = StreamCodec.composite(
+				ByteBufCodecs.STRING_UTF8, Action::action, ByteBufCodecs.VAR_INT, Action::arg, Action::new);
+
+		@Override
+		public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
+			return TYPE;
+		}
+	}
+
+	public record OpenShop() implements CustomPacketPayload {
+		public static final CustomPacketPayload.Type<OpenShop> TYPE = new CustomPacketPayload.Type<>(DigToTheCenter.id("open_shop"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, OpenShop> CODEC = StreamCodec.unit(new OpenShop());
+
+		@Override
+		public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
+			return TYPE;
+		}
+	}
+
+	public record Notice(Component text) implements CustomPacketPayload {
+		public static final CustomPacketPayload.Type<Notice> TYPE = new CustomPacketPayload.Type<>(DigToTheCenter.id("notice"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, Notice> CODEC = StreamCodec.composite(
+				ComponentSerialization.TRUSTED_STREAM_CODEC, Notice::text, Notice::new);
+
+		@Override
+		public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
+			return TYPE;
+		}
+	}
+
+	public record Victory(long earned, long blocks, int level) implements CustomPacketPayload {
+		public static final CustomPacketPayload.Type<Victory> TYPE = new CustomPacketPayload.Type<>(DigToTheCenter.id("victory"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, Victory> CODEC = StreamCodec.composite(
+				ByteBufCodecs.VAR_LONG, Victory::earned, ByteBufCodecs.VAR_LONG, Victory::blocks,
+				ByteBufCodecs.VAR_INT, Victory::level, Victory::new);
+
+		@Override
+		public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
+			return TYPE;
+		}
+	}
+
+	private Payloads() {
+	}
+
+	public static void register() {
+		PayloadTypeRegistry.playC2S().register(Action.TYPE, Action.CODEC);
+		PayloadTypeRegistry.playS2C().register(OpenShop.TYPE, OpenShop.CODEC);
+		PayloadTypeRegistry.playS2C().register(Notice.TYPE, Notice.CODEC);
+		PayloadTypeRegistry.playS2C().register(Victory.TYPE, Victory.CODEC);
+		ServerPlayNetworking.registerGlobalReceiver(Action.TYPE,
+				(payload, context) -> ShopService.handle(context.player(), payload.action(), payload.arg()));
+	}
+}

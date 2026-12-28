@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/handheld",
+  "textures": {
+    "layer0": "digtothecenter:item/plasma_cutter"
+  }
+}
