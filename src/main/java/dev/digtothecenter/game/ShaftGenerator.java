@@ -47,7 +47,7 @@ public final class ShaftGenerator {
 
 	/** Пока все наверху, выработанные блоки восстанавливаются. Кто-то спустился — пауза. */
 	private static void refill(MinecraftServer server, ServerLevel mine) {
-		boolean safe = !mine.players().isEmpty() && mine.players().stream().allMatch(p -> p.getY() >= Shaft.SURFACE_Y);
+		boolean safe = !mine.players().isEmpty() && mine.players().stream().allMatch(p -> p.getY() >= Shaft.SURFACE_Y + 1);
 		if (!safe) {
 			return;
 		}
