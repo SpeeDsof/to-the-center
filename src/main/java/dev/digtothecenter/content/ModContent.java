@@ -33,6 +33,8 @@ public final class ModContent {
 	public static Block BARRIER;
 	public static Block CORE;
 	public static Block WHEEL;
+	public static Block SHOPKEEPER;
+	public static Block COUNTER;
 
 	private ModContent() {
 	}
@@ -50,6 +52,8 @@ public final class ModContent {
 		CORE = block("earth_core", null, false, 60.0F, SoundType.AMETHYST, 15);
 
 		WHEEL = wheel();
+		SHOPKEEPER = shopBlock("shopkeeper");
+		COUNTER = shopBlock("shop_counter");
 
 		ResourceKey<CreativeModeTab> key = ResourceKey.create(Registries.CREATIVE_MODE_TAB, DigToTheCenter.id("main"));
 		Registry.register(BuiltInRegistries.CREATIVE_MODE_TAB, key, FabricItemGroup.builder()
@@ -64,6 +68,14 @@ public final class ModContent {
 		Block block = Registry.register(BuiltInRegistries.BLOCK, key, new WheelBlock(BlockBehaviour.Properties.of()
 				.setId(key).strength(-1.0F, 3_600_000.0F).sound(SoundType.WOOD).lightLevel(state -> 12).noOcclusion()));
 		item("fortune_wheel", props -> new BlockItem(block, props.useBlockDescriptionPrefix()));
+		return block;
+	}
+
+	private static Block shopBlock(String name) {
+		ResourceKey<Block> key = ResourceKey.create(Registries.BLOCK, DigToTheCenter.id(name));
+		Block block = Registry.register(BuiltInRegistries.BLOCK, key, new ShopBlock(BlockBehaviour.Properties.of()
+				.setId(key).strength(-1.0F, 3_600_000.0F).sound(SoundType.WOOD).lightLevel(state -> 10).noOcclusion()));
+		item(name, props -> new BlockItem(block, props.useBlockDescriptionPrefix()));
 		return block;
 	}
 

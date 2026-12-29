@@ -14,7 +14,8 @@ def rotate(p, rx, ry, rz):
     return x, y, z
 
 def render(name):
-    model = json.loads((A / "models/item" / f"{name}.json").read_text())
+    path = A / "models/item" / f"{name}.json"
+    model = json.loads((path if path.exists() else A / "models/block" / f"{name}.json").read_text())
     view = model["display"]["gui"]
     rot = [math.radians(v) for v in view["rotation"]]
     faces = []
@@ -51,4 +52,8 @@ for i, n in enumerate(L):
     for j, suffix in enumerate(("", "_ore")):
         t = Image.open(A / "textures/block" / f"{n}{suffix}.png").convert("RGB").resize((64, 64), Image.NEAREST)
         sheet.paste(t, (CELL * 3 + 4 + (i % 4) * 63, CELL + 4 + (i // 4 * 2 + j) * 63))
-sheet.save(sys.argv[1])
+shop = Image.new("RGB", (CELL * 2, CELL), (139, 139, 139))
+shop.paste(render("shopkeeper"), (0, 0)); shop.paste(render("shop_counter"), (CELL, 0))
+full = Image.new("RGB", (CELL * 4, CELL * 3), (139, 139, 139))
+full.paste(sheet, (0, 0)); full.paste(shop, (0, CELL * 2))
+full.save(sys.argv[1])

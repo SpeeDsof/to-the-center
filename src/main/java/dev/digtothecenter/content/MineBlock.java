@@ -33,8 +33,11 @@ public class MineBlock extends Block {
 
 	/** Тир, которым игрок копает прямо сейчас: рука и чужие предметы — нулевой. */
 	public static int heldTier(Player player) {
-		return player.getMainHandItem().getItem() instanceof MineToolItem tool
-				? Math.min(tool.tier().ordinal(), ModData.get(player).tool()) : 0;
+		if (!(player.getMainHandItem().getItem() instanceof MineToolItem tool)) {
+			return 0;
+		}
+		// Гаджетом по левой кнопке не копают вообще.
+		return tool.tier().digs() ? Math.min(tool.tier().ordinal(), ModData.get(player).tool()) : -1;
 	}
 
 	@Override

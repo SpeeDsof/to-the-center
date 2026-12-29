@@ -26,6 +26,14 @@ public class VictoryScreen extends Screen {
 				Component.translatable("victory.digtothecenter.continue"), this::onClose)).centered = true;
 	}
 
+	private final Confetti confetti = new Confetti();
+
+	@Override
+	public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
+		super.render(g, mouseX, mouseY, delta);
+		confetti.render(g, width, height, true);
+	}
+
 	@Override
 	public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float delta) {
 		super.renderBackground(g, mouseX, mouseY, delta);

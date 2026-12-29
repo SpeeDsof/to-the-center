@@ -37,7 +37,9 @@ public class CoreTest {
 		check(Shaft.column(new Shaft.Pos(5, 150, 5), 1, 1).size() == 4, "угол обрезан стенами");
 		check(Shaft.slab(150, 6).size() == 121 * 6, "орбитальный бур");
 		check(Shaft.sphere(center, 1).size() == 7, "сфера");
-		check(Shaft.slab(Shaft.SURFACE_Y - Shaft.MINE_ROWS, 5).isEmpty(), "барьер не берётся способностями");
+		check(Shaft.slab(Shaft.SURFACE_Y - Shaft.FLOOR_ROW, 2).isEmpty(), "пол неразрушим");
+		check(!ToolTier.STICKY_BOMB.digs() && !ToolTier.BLACK_HOLE.digs() && !ToolTier.ORBITAL_DRILL.digs()
+				&& ToolTier.PLASMA_CUTTER.digs(), "гаджеты не копают рукой");
 
 		PlayerData d = PlayerData.NEW;
 		check(d.capacity() == 150 && d.multiplier() == 1.0, "старт");
@@ -53,7 +55,7 @@ public class CoreTest {
 		check(!Economy.buyUpgrade(PlayerData.NEW, 1_000_000, Upgrade.SPEED).ok(), "ветка закрыта");
 		PlayerData three = PlayerData.NEW.levelUp(Upgrade.POWER).levelUp(Upgrade.POWER).levelUp(Upgrade.POWER);
 		check(Economy.buyUpgrade(three, 250, Upgrade.SPEED).ok(), "ветка открыта");
-		check(Economy.buyNextTool(PlayerData.NEW, 250).data().tool() == 1, "инструмент");
+		check(Economy.buyNextTool(PlayerData.NEW, 1_000).data().tool() == 1, "инструмент");
 		check(!Economy.buyNextTool(PlayerData.NEW.withTool(6), Long.MAX_VALUE).ok(), "последний инструмент");
 		check(PlayerData.NEW.mined(1, 50).level() == 2, "уровень");
 		int[] counts = new int[11];

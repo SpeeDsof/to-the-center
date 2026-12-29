@@ -30,6 +30,12 @@ public final class Shaft {
 		return Math.abs(x) <= RADIUS && Math.abs(z) <= RADIUS && row >= 0 && row < MINE_ROWS;
 	}
 
+	/** То, что могут задеть способности: слои, барьер и камера ядра. */
+	public static boolean isDestructible(int x, int y, int z) {
+		int row = rowOf(y);
+		return Math.abs(x) <= RADIUS && Math.abs(z) <= RADIUS && row >= 0 && row <= CORE_ROW;
+	}
+
 	/** Глубина игрока в блоках: 0 — стоит на поверхности. */
 	public static int depthOf(double feetY) {
 		return Math.max(0, SURFACE_Y + 1 - (int) Math.floor(feetY));
@@ -72,7 +78,7 @@ public final class Shaft {
 	}
 
 	private static void add(List<Pos> list, int x, int y, int z) {
-		if (isMineable(x, y, z)) {
+		if (isDestructible(x, y, z)) {
 			list.add(new Pos(x, y, z));
 		}
 	}

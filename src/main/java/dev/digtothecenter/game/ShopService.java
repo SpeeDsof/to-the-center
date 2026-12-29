@@ -5,7 +5,6 @@ import java.util.Map;
 import java.util.UUID;
 
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -13,10 +12,8 @@ import net.minecraft.sounds.SoundSource;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 
 import dev.digtothecenter.core.Economy;
-import dev.digtothecenter.core.Shaft;
 import dev.digtothecenter.core.Upgrade;
 import dev.digtothecenter.data.ModData;
-import dev.digtothecenter.data.TeamData;
 import dev.digtothecenter.net.Payloads;
 
 /** Все проверки покупок выполняются на сервере: клиенту не доверяем. */
@@ -25,8 +22,6 @@ public final class ShopService {
 	private static final long MAX_BET = 1_000_000_000_000L;
 
 	private static final Map<UUID, Integer> LAST_SPIN = new HashMap<>();
-	private static MinecraftServer lastRefresh;
-	private static int refreshTick;
 
 	private ShopService() {
 	}
@@ -62,8 +57,11 @@ public final class ShopService {
 				apply(player, Economy.buyNextTool(ModData.get(player), ModData.balance(player)), "bought", "cannot_buy");
 				Travel.giveTool(player);
 			}
-			case "refresh" -> refresh(player);
-			case "descend" -> Travel.toBottom(player);
+			case "lift" -> {
+				if (!Travel.lift(player, arg)) {
+					notice(player, Component.translatable("shop.digtothecenter.lift_locked"));
+				}
+			}
 			default -> {
 			}
 		}
@@ -78,26 +76,6 @@ public final class ShopService {
 		ModData.setBalance(player, result.balance());
 		player.level().playSound(null, player.blockPosition(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.6F, 1.0F);
 		notice(player, Component.translatable("shop.digtothecenter." + ok));
-	}
-
-	/** Восстанавливает все слои, чтобы деньги не заканчивались. Нельзя, пока кто-то внизу. */
-	private static void refresh(ServerPlayer player) {
-		MinecraftServer server = player.level().getServer();
-		int now = server.getTickCount();
-		if (lastRefresh != null && lastRefresh == server && now - refreshTick < 400) {
-			notice(player, Component.translatable("shop.digtothecenter.refresh_wait", (400 - now + refreshTick) / 20));
-			return;
-		}
-		boolean someoneBelow = player.level().players().stream().anyMatch(p -> p.getY() < Shaft.SURFACE_Y);
-		if (someoneBelow) {
-			notice(player, Component.translatable("shop.digtothecenter.refresh_busy"));
-			return;
-		}
-		lastRefresh = server;
-		refreshTick = now;
-		TeamData team = ModData.team(server);
-		ModData.setTeam(server, new TeamData(0, 0, false, team.money()));
-		notice(player, Component.translatable("shop.digtothecenter.refreshed"));
 	}
 
 	/** percent — доля баланса на ставку: 10, 25, 50 или 100. */
@@ -124,6 +102,9 @@ public final class ShopService {
 		long win = bet * Economy.wheelMultiplier(sector);
 		ModData.setBalance(player, balance - bet + win);
 		ServerPlayNetworking.send(player, new Payloads.WheelResult(sector, bet, win));
+		if (win > 0) {
+			Effects.fireworks(player, Economy.wheelMultiplier(sector));
+		}
 	}
 
 	private static void notice(ServerPlayer player, Component text) {

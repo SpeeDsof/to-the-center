@@ -8,13 +8,18 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 
 import dev.digtothecenter.DigToTheCenter;
+import dev.digtothecenter.content.MineToolItem;
 import dev.digtothecenter.content.ModContent;
+import dev.digtothecenter.core.Layer;
 import dev.digtothecenter.core.Shaft;
 import dev.digtothecenter.core.ToolTier;
 import dev.digtothecenter.data.ModData;
+import dev.digtothecenter.data.TeamData;
 
 public final class Travel {
 	private Travel() {
@@ -53,19 +58,27 @@ public final class Travel {
 		return true;
 	}
 
-	/** Возврат в забой: на первый блок под центром шахты. */
-	public static void toBottom(ServerPlayer player) {
-		if (!inMine(player)) {
-			return;
+	/** Лифт: вырубает карман в начале слоя и ставит туда игрока. index == число слоёв — дно у барьера. */
+	public static boolean lift(ServerPlayer player, int index) {
+		if (!inMine(player) || index < 0 || index > Layer.values().length) {
+			return false;
+		}
+		int target = index == Layer.values().length ? Shaft.MINE_ROWS - 3 : index * Shaft.LAYER_HEIGHT;
+		int tier = index == Layer.values().length ? Layer.BARRIER_TIER : Layer.values()[index].requiredTier();
+		TeamData team = ModData.team(player.level().getServer());
+		if (ModData.get(player).tool() < tier || team.deepest() < target || team.nextRow() <= Shaft.FLOOR_ROW) {
+			return false;
 		}
 		ServerLevel mine = player.level();
-		for (int row = 0; row <= Shaft.FLOOR_ROW; row++) {
-			BlockPos pos = new BlockPos(0, Shaft.SURFACE_Y - row, 0);
-			if (!mine.getBlockState(pos).isAir()) {
-				teleport(player, mine, 0.5, pos.getY() + 1, 0.5);
-				return;
+		for (int row = target; row < target + 3; row++) {
+			for (int x = -1; x <= 1; x++) {
+				for (int z = -1; z <= 1; z++) {
+					mine.setBlock(new BlockPos(x, Shaft.SURFACE_Y - row, z), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+				}
 			}
 		}
+		teleport(player, mine, 0.5, Shaft.SURFACE_Y - (target + 3) + 1, 0.5);
+		return true;
 	}
 
 	public static void leave(ServerPlayer player) {
@@ -85,16 +98,33 @@ public final class Travel {
 		player.teleportTo(level, x, y, z, Set.of(), 0.0F, 0.0F, true);
 	}
 
-	/** Выдаёт лучший купленный инструмент, если его нет в инвентаре. */
+	/** Лучшая купленная копалка и все купленные гаджеты; устаревшие копалки убираются. */
 	public static void giveTool(ServerPlayer player) {
-		var item = ModContent.TOOLS.get(ToolTier.byIndex(ModData.get(player).tool()));
-		for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
-			if (player.getInventory().getItem(i).is(item)) {
-				return;
+		int owned = ModData.get(player).tool();
+		ToolTier digger = ToolTier.SCOOP;
+		for (ToolTier t : ToolTier.values()) {
+			if (t.ordinal() <= owned && t.digs()) {
+				digger = t;
 			}
 		}
-		if (!player.getInventory().add(new ItemStack(item))) {
-			player.displayClientMessage(Component.translatable("message.digtothecenter.inventory_full"), false);
+		var inventory = player.getInventory();
+		for (int i = 0; i < inventory.getContainerSize(); i++) {
+			if (inventory.getItem(i).getItem() instanceof MineToolItem tool && tool.tier().digs() && tool.tier() != digger) {
+				inventory.setItem(i, ItemStack.EMPTY);
+			}
+		}
+		for (ToolTier t : ToolTier.values()) {
+			if (t.ordinal() > owned || (t.digs() && t != digger)) {
+				continue;
+			}
+			var item = ModContent.TOOLS.get(t);
+			boolean has = false;
+			for (int i = 0; i < inventory.getContainerSize(); i++) {
+				has |= inventory.getItem(i).is(item);
+			}
+			if (!has && !inventory.add(new ItemStack(item))) {
+				player.displayClientMessage(Component.translatable("message.digtothecenter.inventory_full"), false);
+			}
 		}
 	}
 }

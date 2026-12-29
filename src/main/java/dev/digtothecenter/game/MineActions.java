@@ -4,7 +4,6 @@ import java.util.List;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -56,7 +55,7 @@ public final class MineActions {
 		reward(player, haul, false);
 	}
 
-	/** Способность по правой кнопке. Возвращает true, если что-то сломано. */
+	/** Способность по правой кнопке. Возвращает true, если есть что ломать. */
 	public static boolean useAbility(ServerPlayer player, ToolTier tier) {
 		if (!Travel.inMine(player) || player.isCreative() || player.isSpectator()
 				|| tier.ordinal() > ModData.get(player).tool()) {
@@ -75,21 +74,26 @@ public final class MineActions {
 			case ORBITAL_DRILL -> Shaft.slab(target.y(), 4);
 			default -> List.of();
 		};
-		Haul haul = new Haul();
+		ServerLevel level = player.level();
+		if (area.stream().noneMatch(q -> level.getBlockState(new BlockPos(q.x(), q.y(), q.z())).getBlock() instanceof MineBlock block
+				&& block.requiredTier() <= tier.ordinal())) {
+			return false;
+		}
 		boolean direct = tier == ToolTier.BLACK_HOLE || tier == ToolTier.ORBITAL_DRILL;
 		PlayerData data = ModData.get(player);
 		if (!direct && data.bagCount() >= data.capacity()) {
 			player.displayClientMessage(Component.translatable("message.digtothecenter.bag_full"), true);
 			return false;
 		}
-		breakAll(player, area, haul, tier.ordinal());
-		if (haul.count == 0) {
-			return false;
-		}
-		ServerLevel level = player.level();
-		level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, p.getX() + 0.5, p.getY() + 1, p.getZ() + 0.5, 1, 0, 0, 0, 0);
-		level.playSound(null, p, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.PLAYERS, 0.8F, 1.0F);
-		reward(player, haul, direct);
+		Haul haul = new Haul();
+		Effects.ability(player, tier, p, area, part -> breakAll(player, part, haul, tier.ordinal()), () -> {
+			if (haul.core) {
+				complete(player);
+			}
+			if (haul.count > 0) {
+				reward(player, haul, direct);
+			}
+		});
 		return true;
 	}
 
@@ -119,10 +123,13 @@ public final class MineActions {
 		ServerLevel level = player.level();
 		for (Shaft.Pos p : area) {
 			BlockPos pos = new BlockPos(p.x(), p.y(), p.z());
-			if (level.getBlockState(pos).getBlock() instanceof MineBlock block && block.layer() != null
-					&& block.requiredTier() <= tier) {
+			if (level.getBlockState(pos).getBlock() instanceof MineBlock block && block.requiredTier() <= tier) {
 				level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
-				haul.add(player, block);
+				if (block.layer() != null) {
+					haul.add(player, block);
+				} else if (level.getBlockState(pos).isAir()) {
+					haul.core |= block == ModContent.CORE;
+				}
 			}
 		}
 	}
@@ -131,6 +138,7 @@ public final class MineActions {
 		long count;
 		long value;
 		long xp;
+		boolean core;
 
 		void add(ServerPlayer player, MineBlock block) {
 			long v = block.layer().value() * (block.ore() ? dev.digtothecenter.core.Layer.ORE_VALUE : 1);

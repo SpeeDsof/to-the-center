@@ -31,6 +31,8 @@ final class DepthHud {
 	private static long lastTotal = -1;
 	private static long gain;
 	private static long gainTime;
+	private static Layer lastLayer;
+	private static long bannerTime;
 
 	private DepthHud() {
 	}
@@ -69,6 +71,7 @@ final class DepthHud {
 		g.drawString(font, Component.translatable("item.digtothecenter." + tool.id()), 30, 76, 0xFF9FD8FF, true);
 
 		bonuses(g, font, data, view);
+		banner(g, font, Shaft.depthOf(player.getY()));
 		gauge(g, font, data, view, Shaft.depthOf(player.getY()), g.guiWidth());
 	}
 
@@ -101,6 +104,32 @@ final class DepthHud {
 			Component text = Component.translatable("hud.digtothecenter.rush", view.rushSeconds());
 			g.drawCenteredString(font, text, cx, 24, now / 300 % 2 == 0 ? Ui.GOLD : 0xFFFFFFFF);
 		}
+	}
+
+	/** Крупная надпись при входе в новый слой. */
+	private static void banner(GuiGraphics g, Font font, int depth) {
+		Layer layer = depth == 0 ? null : Layer.atRow(depth - 1);
+		if (layer != lastLayer) {
+			lastLayer = layer;
+			bannerTime = Util.getMillis();
+		}
+		long age = Util.getMillis() - bannerTime;
+		if (layer == null || age > 2500) {
+			return;
+		}
+		int alpha = (int) (255 * Math.min(1.0, Math.min(age / 250.0, (2500 - age) / 600.0)));
+		if (alpha <= 8) {
+			return;
+		}
+		int color = alpha << 24 | layer.color() & 0x00FFFFFF;
+		g.pose().pushMatrix();
+		g.pose().translate(g.guiWidth() / 2.0F, g.guiHeight() / 4.0F);
+		g.pose().scale(2.0F, 2.0F);
+		Component name = Component.translatable(layer.translationKey());
+		g.drawCenteredString(font, name, 0, 0, color);
+		int half = font.width(name) / 2 + 8;
+		g.fill(-half, 11, half, 12, color);
+		g.pose().popMatrix();
 	}
 
 	private static void gauge(GuiGraphics g, Font font, PlayerData data, HudView view, int depth, int screenWidth) {

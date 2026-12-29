@@ -8,7 +8,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
@@ -25,8 +24,6 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
-import net.fabricmc.fabric.api.event.player.UseEntityCallback;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 
 import dev.digtothecenter.DigToTheCenter;
 import dev.digtothecenter.core.PlayerData;
@@ -36,7 +33,6 @@ import dev.digtothecenter.core.ToolTier;
 import dev.digtothecenter.data.HudView;
 import dev.digtothecenter.data.ModData;
 import dev.digtothecenter.data.TeamData;
-import dev.digtothecenter.net.Payloads;
 
 public final class GameEvents {
 	private static final String SHOP_TAG = "dttc_shop";
@@ -65,8 +61,10 @@ public final class GameEvents {
 		AttackBlockCallback.EVENT.register((player, world, hand, pos, direction) -> {
 			if (world.isClientSide() && !player.isCreative() && world.getBlockState(pos).getBlock() instanceof MineBlock block
 					&& MineBlock.heldTier(player) < block.requiredTier()) {
-				player.displayClientMessage(Component.translatable("message.digtothecenter.need_tool",
-						Component.translatable("item.digtothecenter." + ToolTier.byIndex(block.requiredTier()).id())), true);
+				player.displayClientMessage(MineBlock.heldTier(player) < 0
+						? Component.translatable("message.digtothecenter.gadget")
+						: Component.translatable("message.digtothecenter.need_tool",
+								Component.translatable("item.digtothecenter." + ToolTier.byIndex(block.requiredTier()).id())), true);
 			}
 			return InteractionResult.PASS;
 		});
@@ -75,16 +73,6 @@ public final class GameEvents {
 			if (player instanceof ServerPlayer serverPlayer) {
 				MineActions.onBreak(serverPlayer, pos, state);
 			}
-		});
-
-		UseEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {
-			if (world.dimension() != DigToTheCenter.MINE || !entity.getTags().contains(SHOP_TAG)) {
-				return InteractionResult.PASS;
-			}
-			if (hand == InteractionHand.MAIN_HAND && player instanceof ServerPlayer serverPlayer) {
-				ServerPlayNetworking.send(serverPlayer, new Payloads.OpenShop());
-			}
-			return InteractionResult.SUCCESS;
 		});
 
 		// После больших взрывов игрок падает далеко вниз: в шахте урона от падения нет.
@@ -97,6 +85,7 @@ public final class GameEvents {
 	private static void tick(MinecraftServer server) {
 		ShaftGenerator.tick(server);
 		Bonuses.tick(server);
+		Effects.tick(server);
 		if (++ticks % 10 != 0) {
 			return;
 		}
@@ -121,7 +110,7 @@ public final class GameEvents {
 				player.setAttached(ModData.VIEW, view);
 			}
 		}
-		if (ticks % 100 == 0) {
+		if (ticks % 40 == 0) {
 			keepShopkeeper(server);
 		}
 	}
@@ -139,7 +128,7 @@ public final class GameEvents {
 		}
 	}
 
-	/** Следит, чтобы на площадке был ровно один приёмщик, пока рядом есть игроки. */
+	/** Ставит лавку и подписи, убирает старого жителя из прошлых версий. */
 	private static void keepShopkeeper(MinecraftServer server) {
 		ServerLevel mine = server.getLevel(DigToTheCenter.MINE);
 		if (mine == null || ModData.team(server).nextRow() < 0
@@ -147,27 +136,31 @@ public final class GameEvents {
 			return;
 		}
 		Decor.ensure(mine);
-		int y = Shaft.SURFACE_Y + 1;
-		List<Entity> found = mine.getEntities((Entity) null, new AABB(-12, y - 2, -12, 13, y + 4, 13),
-				e -> e.getTags().contains(SHOP_TAG));
+		AABB area = new AABB(-12, Shaft.SURFACE_Y - 2, -12, 13, Shaft.SURFACE_Y + 9, 13);
+		mine.getEntities((Entity) null, area, e -> e.getTags().contains(SHOP_TAG)).forEach(Entity::discard);
+		label(mine, area, "entity.digtothecenter.shopkeeper", 4.5, Shaft.SURFACE_Y + 3.6, 8.0);
+		label(mine, area, "block.digtothecenter.fortune_wheel", -3.5, Shaft.SURFACE_Y + 3.6, 9.8);
+	}
+
+	/** Парящая надпись: невидимая стойка для брони с именем. */
+	private static void label(ServerLevel mine, AABB area, String key, double x, double y, double z) {
+		String tag = "dttc_label_" + key;
+		List<Entity> found = mine.getEntities((Entity) null, area, e -> e.getTags().contains(tag));
 		if (!found.isEmpty()) {
 			found.stream().skip(1).forEach(Entity::discard);
 			return;
 		}
-		var npc = EntityType.VILLAGER.create(mine, EntitySpawnReason.COMMAND);
-		if (npc == null) {
+		var stand = EntityType.ARMOR_STAND.create(mine, EntitySpawnReason.COMMAND);
+		if (stand == null) {
 			return;
 		}
-		npc.setPos(4.5, y, 9.5);
-		npc.setYRot(180.0F);
-		npc.setYHeadRot(180.0F);
-		npc.setNoAi(true);
-		npc.setInvulnerable(true);
-		npc.setSilent(true);
-		npc.setPersistenceRequired();
-		npc.setCustomName(Component.translatable("entity.digtothecenter.shopkeeper"));
-		npc.setCustomNameVisible(true);
-		npc.addTag(SHOP_TAG);
-		mine.addFreshEntity(npc);
+		stand.setPos(x, y, z);
+		stand.setInvisible(true);
+		stand.setNoGravity(true);
+		stand.setInvulnerable(true);
+		stand.setCustomName(Component.translatable(key));
+		stand.setCustomNameVisible(true);
+		stand.addTag(tag);
+		mine.addFreshEntity(stand);
 	}
 }

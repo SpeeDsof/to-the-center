@@ -26,7 +26,7 @@ public class MineToolItem extends Item {
 
 	@Override
 	public float getDestroySpeed(ItemStack stack, BlockState state) {
-		return state.getBlock() instanceof MineBlock ? tier.speed() : 1.0F;
+		return state.getBlock() instanceof MineBlock ? (tier.digs() ? tier.speed() : 0.0F) : 1.0F;
 	}
 
 	@Override
