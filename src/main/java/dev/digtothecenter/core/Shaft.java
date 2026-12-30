@@ -10,10 +10,13 @@ public final class Shaft {
 	public static final int LAYER_HEIGHT = 30;
 	public static final int MINE_ROWS = LAYER_HEIGHT * 8;
 	public static final int BARRIER_ROWS = 3;
-	/** Первый ряд камеры ядра; на этой глубине прогресс равен 100%. */
+	/** Арена Ядра шире самой шахты. */
+	public static final int ARENA_RADIUS = 9;
+	/** Первый ряд арены; на этой глубине прогресс равен 100%. */
 	public static final int CHAMBER_ROW = MINE_ROWS + BARRIER_ROWS;
-	public static final int CORE_ROW = CHAMBER_ROW + 3;
-	public static final int FLOOR_ROW = CORE_ROW + 1;
+	public static final int FLOOR_ROW = CHAMBER_ROW + 9;
+	/** Ядро парит над пьедесталом на высоте глаз. */
+	public static final int CORE_ROW = FLOOR_ROW - 2;
 
 	public record Pos(int x, int y, int z) {
 	}
@@ -33,7 +36,8 @@ public final class Shaft {
 	/** То, что могут задеть способности: слои, барьер и камера ядра. */
 	public static boolean isDestructible(int x, int y, int z) {
 		int row = rowOf(y);
-		return Math.abs(x) <= RADIUS && Math.abs(z) <= RADIUS && row >= 0 && row <= CORE_ROW;
+		int radius = row >= CHAMBER_ROW ? ARENA_RADIUS : RADIUS;
+		return Math.abs(x) <= radius && Math.abs(z) <= radius && row >= 0 && row < FLOOR_ROW;
 	}
 
 	/** Глубина игрока в блоках: 0 — стоит на поверхности. */

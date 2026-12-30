@@ -13,7 +13,8 @@ public enum Layer {
 
 	/** Тир инструмента (номер с нуля) для барьера и ядра. */
 	public static final int BARRIER_TIER = 5;
-	public static final int CORE_TIER = 6;
+	/** Ядро и пилоны берутся плазменным резаком и лучше. */
+	public static final int CORE_TIER = 4;
 
 	/** Во сколько раз рудный блок дороже обычного. */
 	public static final int ORE_VALUE = 6;

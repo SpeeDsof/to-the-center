@@ -15,6 +15,7 @@ import net.minecraft.world.item.Items;
 import dev.digtothecenter.DigToTheCenter;
 import dev.digtothecenter.content.ModContent;
 import dev.digtothecenter.core.Combo;
+import dev.digtothecenter.core.Contract;
 import dev.digtothecenter.core.Format;
 import dev.digtothecenter.core.Layer;
 import dev.digtothecenter.core.PlayerData;
@@ -70,9 +71,35 @@ final class DepthHud {
 		g.renderItem(new ItemStack(ModContent.TOOLS.get(tool)), 9, 72);
 		g.drawString(font, Component.translatable("item.digtothecenter." + tool.id()), 30, 76, 0xFF9FD8FF, true);
 
+		heat(g, font, view);
+		contracts(g, font, data, view.heat() > 0 ? 116 : 100);
+		Toasts.render(g, font);
 		bonuses(g, font, data, view);
 		banner(g, font, Shaft.depthOf(player.getY()));
 		gauge(g, font, data, view, Shaft.depthOf(player.getY()), g.guiWidth());
+	}
+
+	private static void heat(GuiGraphics g, Font font, HudView view) {
+		if (view.heat() <= 0) {
+			return;
+		}
+		boolean hot = view.heat() >= 80 && Util.getMillis() / 300 % 2 == 0;
+		Ui.panel(g, 4, 99, W, 14, 0xFFFF7A30);
+		g.drawString(font, Component.translatable("hud.digtothecenter.heat"), 9, 102, hot ? Ui.WHITE : 0xFFFF9A3C, true);
+		Ui.bar(g, 46, 103, W - 48, 6, view.heat() / 100.0, view.heat() >= 80 ? 0xFFFF4020 : 0xFFFF9A3C);
+	}
+
+	/** Краткий список заданий под панелью. */
+	private static void contracts(GuiGraphics g, Font font, PlayerData data, int top) {
+		int y = top;
+		for (Contract c : data.contracts()) {
+			Component text = Component.translatable("contract.digtothecenter." + c.type().id(), Format.money(c.target()));
+			g.drawString(font, text, 6, y, 0xFFE8E8F0, true);
+			Ui.bar(g, 6, y + 10, W - 4, 2, (double) c.progress() / c.target(), 0xFF4FA8FF);
+			y += 16;
+		}
+		g.drawString(font, Component.translatable("hud.digtothecenter.journal", data.skillPoints()), 6, y + 1,
+				data.skillPoints() > 0 ? Ui.GOLD : Ui.GRAY, true);
 	}
 
 	/** Комбо, лихорадка и всплывающая ценность добычи. */

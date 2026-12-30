@@ -53,6 +53,18 @@ final class Effects {
 		}
 	}
 
+	/** Выполняет tick каждый тик, а через delay тиков — finish. */
+	static void later(int delay, java.util.function.IntConsumer tick, Runnable finish) {
+		JOBS.add(new Running(age -> {
+			if (age < delay) {
+				tick.accept(age);
+				return false;
+			}
+			finish.run();
+			return true;
+		}));
+	}
+
 	/**
 	 * @param harvest ломает переданную часть области
 	 * @param finish вызывается один раз, когда всё сломано
@@ -122,7 +134,7 @@ final class Effects {
 		Vec3 at = new Vec3(target.getX() + 0.5, y + 0.5, target.getZ() + 0.5);
 		puff(level, ParticleTypes.ELECTRIC_SPARK, at, 30, 1.0, 0.3);
 		puff(level, ParticleTypes.SOUL_FIRE_FLAME, at, 8, 0.8, 0.02);
-		return age >= 7;
+		return y <= area.stream().mapToInt(Shaft.Pos::y).min().orElse(y);
 	}
 
 	private static boolean hole(ServerLevel level, Vec3 center, BlockPos target, List<Shaft.Pos> area,
@@ -142,9 +154,9 @@ final class Effects {
 		if (age >= 14 && age % 4 == 2) {
 			// Сначала всасываются дальние блоки, потом центр.
 			int step = (age - 14) / 4;
-			double edge = 3.0 - step;
+			double edge = 4.0 - step;
 			List<Shaft.Pos> shell = area.stream()
-					.filter(p -> step >= 3 || distance(p, target) > edge * edge)
+					.filter(p -> step >= 4 || distance(p, target) > edge * edge)
 					.toList();
 			debris(level, shell);
 			harvest.accept(shell);
@@ -186,7 +198,7 @@ final class Effects {
 			puff(level, ParticleTypes.LAVA, at, 40, 3.5, 0.1);
 			sound(level, target, SoundEvents.GENERIC_EXPLODE.value(), 1.5F, 0.5F);
 		}
-		return step >= 9;
+		return target.getY() - step / 3 <= area.stream().mapToInt(Shaft.Pos::y).min().orElse(target.getY()) && step % 3 == 0;
 	}
 
 	private static double distance(Shaft.Pos p, BlockPos c) {

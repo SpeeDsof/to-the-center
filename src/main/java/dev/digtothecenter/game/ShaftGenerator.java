@@ -11,6 +11,7 @@ import net.minecraft.world.level.block.state.BlockState;
 
 import dev.digtothecenter.DigToTheCenter;
 import dev.digtothecenter.content.ModContent;
+import dev.digtothecenter.core.Find;
 import dev.digtothecenter.core.Layer;
 import dev.digtothecenter.core.Shaft;
 import dev.digtothecenter.data.ModData;
@@ -19,26 +20,19 @@ import dev.digtothecenter.data.TeamData;
 /** Строит шахту по несколько рядов за тик, чтобы сервер не зависал. */
 public final class ShaftGenerator {
 	private static final int ROWS_PER_TICK = 3;
-	private static final int PLATFORM = 12;
+	/** Облицовка стен своя у каждого слоя, чтобы спуск ощущался. */
+	private static final Block[] WALLS = {Blocks.PACKED_MUD, Blocks.TERRACOTTA, Blocks.STONE_BRICKS, Blocks.POLISHED_GRANITE,
+			Blocks.DEEPSLATE_BRICKS, Blocks.OBSIDIAN, Blocks.NETHER_BRICKS, Blocks.GILDED_BLACKSTONE};
 
 	private ShaftGenerator() {
 	}
 
-	/** Площадка строится сразу, чтобы игроку было куда встать. */
-	static void start(MinecraftServer server, ServerLevel mine) {
-		for (int x = -PLATFORM; x <= PLATFORM; x++) {
-			for (int z = -PLATFORM; z <= PLATFORM; z++) {
-				int ring = Math.max(Math.abs(x), Math.abs(z));
-				if (ring > Shaft.RADIUS) {
-					set(mine, x, Shaft.SURFACE_Y, z, Blocks.SMOOTH_STONE);
-				}
-				if (ring == PLATFORM) {
-					set(mine, x, Shaft.SURFACE_Y + 1, z, Blocks.GLASS);
-					set(mine, x, Shaft.SURFACE_Y + 2, z, (x + z) % 4 == 0 ? Blocks.SEA_LANTERN : Blocks.GLASS);
-				}
-			}
-		}
-		ModData.setTeam(server, ModData.team(server).withNextRow(0));
+	/** Лагерь строится сразу, чтобы игроку было куда встать. */
+	static void start(MinecraftServer server, ServerLevel mine, int era) {
+		Boss.reset();
+		refillRow = -1;
+		Decor.build(mine);
+		ModData.setTeam(server, ModData.team(server).rebuilt(era));
 	}
 
 	private static int refillRow = -1;
@@ -46,7 +40,7 @@ public final class ShaftGenerator {
 	private static int wait;
 
 	/** Пока все наверху, выработанные блоки восстанавливаются. Кто-то спустился — пауза. */
-	private static void refill(MinecraftServer server, ServerLevel mine) {
+	private static void refill(ServerLevel mine) {
 		boolean safe = !mine.players().isEmpty() && mine.players().stream().allMatch(p -> p.getY() >= Shaft.SURFACE_Y + 1);
 		if (!safe) {
 			return;
@@ -62,13 +56,11 @@ public final class ShaftGenerator {
 		int wall = Shaft.RADIUS;
 		RandomSource random = mine.getRandom();
 		for (int end = Math.min(Shaft.MINE_ROWS, refillRow + 6); refillRow < end; refillRow++) {
-			Layer layer = Layer.atRow(refillRow);
 			for (int x = -wall; x <= wall; x++) {
 				for (int z = -wall; z <= wall; z++) {
 					BlockPos pos = new BlockPos(x, Shaft.SURFACE_Y - refillRow, z);
 					if (mine.getBlockState(pos).isAir()) {
-						mine.setBlock(pos, (random.nextFloat() < 0.04F ? ModContent.ORES : ModContent.BLOCKS).get(layer)
-								.defaultBlockState(), Block.UPDATE_CLIENTS);
+						mine.setBlock(pos, rock(random, refillRow), Block.UPDATE_CLIENTS);
 						refillCount++;
 					}
 				}
@@ -82,20 +74,22 @@ public final class ShaftGenerator {
 		}
 	}
 
+	private static BlockState rock(RandomSource random, int row) {
+		Find find = Find.roll(random.nextDouble(), row);
+		if (find != null) {
+			return ModContent.FINDS.get(find).defaultBlockState();
+		}
+		return (random.nextFloat() < 0.04F ? ModContent.ORES : ModContent.BLOCKS).get(Layer.atRow(row)).defaultBlockState();
+	}
+
 	static void tick(MinecraftServer server) {
 		TeamData team = ModData.team(server);
-		if (team.nextRow() > Shaft.FLOOR_ROW) {
-			ServerLevel level = server.getLevel(DigToTheCenter.MINE);
-			if (level != null) {
-				refill(server, level);
-			}
-			return;
-		}
-		if (team.nextRow() < 0 || team.nextRow() > Shaft.FLOOR_ROW) {
-			return;
-		}
 		ServerLevel mine = server.getLevel(DigToTheCenter.MINE);
-		if (mine == null) {
+		if (mine == null || team.needsBuild()) {
+			return;
+		}
+		if (team.nextRow() > Shaft.FLOOR_ROW) {
+			refill(mine);
 			return;
 		}
 		int end = Math.min(Shaft.FLOOR_ROW + 1, team.nextRow() + ROWS_PER_TICK);
@@ -107,27 +101,26 @@ public final class ShaftGenerator {
 
 	private static void buildRow(ServerLevel mine, int row) {
 		int y = Shaft.SURFACE_Y - row;
-		int wall = Shaft.RADIUS + 1;
+		boolean arena = row >= Shaft.CHAMBER_ROW;
+		int radius = arena ? Shaft.ARENA_RADIUS : Shaft.RADIUS;
+		int wall = radius + 1;
+		// Последний ряд барьера заодно служит потолком широкой арены.
+		int outer = row >= Shaft.CHAMBER_ROW - 1 ? Shaft.ARENA_RADIUS + 1 : wall;
 		RandomSource random = mine.getRandom();
-		for (int x = -wall; x <= wall; x++) {
-			for (int z = -wall; z <= wall; z++) {
-				boolean isWall = Math.abs(x) == wall || Math.abs(z) == wall;
-				if (isWall) {
-					// Светильники посередине стен, чтобы было видно забой.
-					boolean lamp = row % 6 == 3 && (x == 0 || z == 0);
-					set(mine, x, y, z, lamp ? Blocks.GLOWSTONE : Blocks.BEDROCK);
-					continue;
-				}
+		for (int x = -outer; x <= outer; x++) {
+			for (int z = -outer; z <= outer; z++) {
+				int ring = Math.max(Math.abs(x), Math.abs(z));
 				BlockState state;
-				if (row < Shaft.MINE_ROWS) {
-					Layer layer = Layer.atRow(row);
-					state = (random.nextFloat() < 0.04F ? ModContent.ORES : ModContent.BLOCKS).get(layer).defaultBlockState();
-				} else if (row < Shaft.CHAMBER_ROW) {
-					state = ModContent.BARRIER.defaultBlockState();
-				} else if (row == Shaft.FLOOR_ROW) {
+				if (row == Shaft.FLOOR_ROW) {
+					state = floor(x, z);
+				} else if (ring > wall) {
 					state = Blocks.BEDROCK.defaultBlockState();
-				} else if (row == Shaft.CORE_ROW && x == 0 && z == 0) {
-					state = ModContent.CORE.defaultBlockState();
+				} else if (ring == wall) {
+					state = wall(row, x, z, wall);
+				} else if (row < Shaft.MINE_ROWS) {
+					state = rock(random, row);
+				} else if (!arena) {
+					state = ModContent.BARRIER.defaultBlockState();
 				} else {
 					state = Blocks.AIR.defaultBlockState();
 				}
@@ -136,7 +129,31 @@ public final class ShaftGenerator {
 		}
 	}
 
-	private static void set(ServerLevel level, int x, int y, int z, Block block) {
-		level.setBlock(new BlockPos(x, y, z), block.defaultBlockState(), Block.UPDATE_CLIENTS);
+	private static BlockState wall(int row, int x, int z, int wall) {
+		boolean middle = x == 0 || z == 0;
+		boolean corner = Math.abs(x) == wall && Math.abs(z) == wall;
+		if (row >= Shaft.CHAMBER_ROW) {
+			boolean lamp = (row - Shaft.CHAMBER_ROW) % 3 == 1 && (middle || corner);
+			return (lamp ? Blocks.SHROOMLIGHT : corner || middle ? Blocks.CRYING_OBSIDIAN : Blocks.POLISHED_BLACKSTONE_BRICKS)
+					.defaultBlockState();
+		}
+		if (row % 6 == 3 && middle) {
+			return Blocks.SHROOMLIGHT.defaultBlockState();
+		}
+		int layer = Layer.atRow(row).ordinal();
+		if (corner || row % 10 == 0) {
+			return (layer < 4 ? Blocks.STRIPPED_SPRUCE_WOOD : Blocks.POLISHED_BLACKSTONE).defaultBlockState();
+		}
+		return WALLS[layer].defaultBlockState();
+	}
+
+	/** Круги на полу арены помогают оценивать расстояние во время боя. */
+	private static BlockState floor(int x, int z) {
+		int ring = (int) Math.round(Math.hypot(x, z));
+		if (Math.max(Math.abs(x), Math.abs(z)) > Shaft.ARENA_RADIUS) {
+			return Blocks.BEDROCK.defaultBlockState();
+		}
+		Block block = ring % 4 == 2 ? Blocks.GILDED_BLACKSTONE : ring == 0 ? Blocks.SHROOMLIGHT : Blocks.POLISHED_BLACKSTONE;
+		return block.defaultBlockState();
 	}
 }

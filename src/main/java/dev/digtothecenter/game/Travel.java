@@ -46,8 +46,8 @@ public final class Travel {
 			player.displayClientMessage(Component.translatable("message.digtothecenter.no_mine"), false);
 			return false;
 		}
-		if (ModData.team(server).nextRow() < 0) {
-			ShaftGenerator.start(server, mine);
+		if (ModData.team(server).needsBuild()) {
+			ShaftGenerator.start(server, mine, ModData.team(server).era());
 		}
 		if (!inMine(player)) {
 			player.setAttached(ModData.RETURN_POS, player.level().dimension() == net.minecraft.world.level.Level.OVERWORLD
@@ -96,6 +96,16 @@ public final class Travel {
 	private static void teleport(ServerPlayer player, ServerLevel level, double x, double y, double z) {
 		player.fallDistance = 0;
 		player.teleportTo(level, x, y, z, Set.of(), 0.0F, 0.0F, true);
+	}
+
+	/** Убирает все инструменты шахты из инвентаря (перерождение). */
+	static void takeTools(ServerPlayer player) {
+		var inventory = player.getInventory();
+		for (int i = 0; i < inventory.getContainerSize(); i++) {
+			if (inventory.getItem(i).getItem() instanceof MineToolItem) {
+				inventory.setItem(i, ItemStack.EMPTY);
+			}
+		}
 	}
 
 	/** Лучшая купленная копалка и все купленные гаджеты; устаревшие копалки убираются. */

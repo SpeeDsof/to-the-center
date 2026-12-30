@@ -22,6 +22,7 @@ import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
 
 import dev.digtothecenter.DigToTheCenter;
+import dev.digtothecenter.core.Find;
 import dev.digtothecenter.core.Layer;
 import dev.digtothecenter.core.ToolTier;
 
@@ -35,6 +36,8 @@ public final class ModContent {
 	public static Block WHEEL;
 	public static Block SHOPKEEPER;
 	public static Block COUNTER;
+	public static Block PYLON;
+	public static final Map<Find, Block> FINDS = new EnumMap<>(Find.class);
 
 	private ModContent() {
 	}
@@ -49,7 +52,11 @@ public final class ModContent {
 			ORES.put(layer, block(layer.id() + "_ore", layer, true, layer.hardness(), sound, 7));
 		}
 		BARRIER = block("reinforced_bedrock", null, false, 25.0F, SoundType.DEEPSLATE, 3);
-		CORE = block("earth_core", null, false, 60.0F, SoundType.AMETHYST, 15);
+		CORE = block("earth_core", null, false, 1.0F, SoundType.AMETHYST, 15);
+		PYLON = block("shield_pylon", null, false, 4.0F, SoundType.AMETHYST, 12);
+		for (Find find : Find.values()) {
+			FINDS.put(find, find(find));
+		}
 
 		WHEEL = wheel();
 		SHOPKEEPER = shopBlock("shopkeeper");
@@ -61,6 +68,15 @@ public final class ModContent {
 				.title(Component.translatable("itemGroup.digtothecenter"))
 				.displayItems((params, output) -> ALL_ITEMS.forEach(output::accept))
 				.build());
+	}
+
+	private static Block find(Find find) {
+		ResourceKey<Block> key = ResourceKey.create(Registries.BLOCK, DigToTheCenter.id(find.id));
+		SoundType sound = find == Find.CHEST ? SoundType.WOOD : SoundType.AMETHYST;
+		Block block = Registry.register(BuiltInRegistries.BLOCK, key, new FindBlock(find,
+				BlockBehaviour.Properties.of().setId(key).strength(2.0F, 1200.0F).sound(sound).lightLevel(state -> 9)));
+		item(find.id, props -> new BlockItem(block, props.useBlockDescriptionPrefix()));
+		return block;
 	}
 
 	private static Block wheel() {
@@ -89,7 +105,7 @@ public final class ModContent {
 	private static Block block(String name, Layer layer, boolean ore, float hardness, SoundType sound, int light) {
 		ResourceKey<Block> key = ResourceKey.create(Registries.BLOCK, DigToTheCenter.id(name));
 		Block block = Registry.register(BuiltInRegistries.BLOCK, key, new MineBlock(layer, ore,
-				layer != null ? layer.requiredTier() : name.equals("earth_core") ? Layer.CORE_TIER : Layer.BARRIER_TIER,
+				layer != null ? layer.requiredTier() : name.equals("reinforced_bedrock") ? Layer.BARRIER_TIER : Layer.CORE_TIER,
 				BlockBehaviour.Properties.of().setId(key).strength(hardness, 1200.0F).sound(sound).lightLevel(state -> light)));
 		item(name, props -> new BlockItem(block, props.useBlockDescriptionPrefix()));
 		return block;

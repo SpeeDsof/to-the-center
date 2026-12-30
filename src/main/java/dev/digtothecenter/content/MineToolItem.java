@@ -35,9 +35,11 @@ public class MineToolItem extends Item {
 			return InteractionResult.PASS;
 		}
 		ItemStack stack = player.getItemInHand(hand);
-		if (player instanceof ServerPlayer serverPlayer && !player.getCooldowns().isOnCooldown(stack)
-				&& MineActions.useAbility(serverPlayer, tier)) {
-			player.getCooldowns().addCooldown(stack, tier.cooldownTicks());
+		if (player instanceof ServerPlayer serverPlayer && !player.getCooldowns().isOnCooldown(stack)) {
+			int cooldown = MineActions.useAbility(serverPlayer, tier);
+			if (cooldown > 0) {
+				player.getCooldowns().addCooldown(stack, cooldown);
+			}
 		}
 		return InteractionResult.SUCCESS;
 	}

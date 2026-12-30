@@ -5,9 +5,13 @@ public record Combo(int hits, long lastTick) {
 	public static final Combo NONE = new Combo(0, 0);
 	public static final int WINDOW_TICKS = 100;
 
-	public Combo hit(long now) {
-		boolean alive = hits > 0 && now >= lastTick && now - lastTick <= WINDOW_TICKS;
+	public Combo hit(long now, int window) {
+		boolean alive = hits > 0 && now >= lastTick && now - lastTick <= window;
 		return new Combo(alive ? hits + 1 : 1, now);
+	}
+
+	public Combo hit(long now) {
+		return hit(now, WINDOW_TICKS);
 	}
 
 	public static double multiplier(int hits) {

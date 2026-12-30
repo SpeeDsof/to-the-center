@@ -26,21 +26,31 @@ public final class ModData {
 			Codec.LONG.optionalFieldOf("bag_count", 0L).forGetter(PlayerData::bagCount),
 			Codec.LONG.optionalFieldOf("bag_value", 0L).forGetter(PlayerData::bagValue),
 			Codec.INT.optionalFieldOf("tool", 0).forGetter(PlayerData::tool),
-			Codec.INT.listOf().optionalFieldOf("upgrades", java.util.List.of()).forGetter(PlayerData::upgrades)
+			Codec.INT.listOf().optionalFieldOf("upgrades", java.util.List.of()).forGetter(PlayerData::upgrades),
+			Codec.LONG.optionalFieldOf("skills", 0L).forGetter(PlayerData::skills),
+			Codec.INT.optionalFieldOf("artifacts", 0).forGetter(PlayerData::artifacts),
+			Codec.INT.optionalFieldOf("prestige", 0).forGetter(PlayerData::prestige),
+			Codec.INT.optionalFieldOf("era", 0).forGetter(PlayerData::era),
+			Codec.LONG.listOf().optionalFieldOf("contracts", java.util.List.of()).forGetter(PlayerData::contractData),
+			Codec.INT.optionalFieldOf("contracts_done", 0).forGetter(PlayerData::contractsDone)
 	).apply(i, PlayerData::new));
 
 	private static final Codec<TeamData> TEAM_CODEC = RecordCodecBuilder.create(i -> i.group(
 			Codec.INT.optionalFieldOf("next_row", -1).forGetter(TeamData::nextRow),
 			Codec.INT.optionalFieldOf("deepest", 0).forGetter(TeamData::deepest),
 			Codec.BOOL.optionalFieldOf("completed", false).forGetter(TeamData::completed),
-			Codec.LONG.optionalFieldOf("money", 0L).forGetter(TeamData::money)
+			Codec.LONG.optionalFieldOf("money", 0L).forGetter(TeamData::money),
+			Codec.INT.optionalFieldOf("era", 0).forGetter(TeamData::era),
+			Codec.INT.optionalFieldOf("version", 0).forGetter(TeamData::version)
 	).apply(i, TeamData::new));
 
 	private static final Codec<HudView> VIEW_CODEC = RecordCodecBuilder.create(i -> i.group(
 			Codec.LONG.fieldOf("balance").forGetter(HudView::balance),
 			Codec.INT.fieldOf("team_depth").forGetter(HudView::teamDepth),
 			Codec.INT.fieldOf("combo").forGetter(HudView::combo),
-			Codec.INT.fieldOf("rush_seconds").forGetter(HudView::rushSeconds)
+			Codec.INT.fieldOf("rush_seconds").forGetter(HudView::rushSeconds),
+			Codec.INT.fieldOf("heat").forGetter(HudView::heat),
+			Codec.BOOL.fieldOf("completed").forGetter(HudView::completed)
 	).apply(i, HudView::new));
 
 	public static final AttachmentType<PlayerData> PLAYER = AttachmentRegistry.create(

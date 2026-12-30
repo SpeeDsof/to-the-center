@@ -5,15 +5,23 @@ import java.util.Map;
 import java.util.UUID;
 
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 
+import dev.digtothecenter.DigToTheCenter;
+import dev.digtothecenter.core.Contract;
 import dev.digtothecenter.core.Economy;
+import dev.digtothecenter.core.PlayerData;
+import dev.digtothecenter.core.Shaft;
+import dev.digtothecenter.core.Skill;
 import dev.digtothecenter.core.Upgrade;
 import dev.digtothecenter.data.ModData;
+import dev.digtothecenter.data.TeamData;
 import dev.digtothecenter.net.Payloads;
 
 /** Все проверки покупок выполняются на сервере: клиенту не доверяем. */
@@ -34,6 +42,27 @@ public final class ShopService {
 			Travel.toSurface(player);
 			return;
 		}
+		if (action.equals("skill")) {
+			if (arg >= 0 && arg < Skill.values().length) {
+				PlayerData data = ModData.get(player);
+				Skill skill = Skill.values()[arg];
+				if (data.canLearn(skill)) {
+					ModData.set(player, data.learn(skill));
+					player.level().playSound(null, player.blockPosition(), SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.6F, 1.6F);
+				}
+			}
+			return;
+		}
+		if (action.equals("respec")) {
+			if (Travel.atShop(player)) {
+				ModData.set(player, ModData.get(player).forgetSkills());
+			}
+			return;
+		}
+		if (action.equals("prestige")) {
+			prestige(player);
+			return;
+		}
 		if (action.equals("wheel")) {
 			spin(player, arg);
 			return;
@@ -46,6 +75,7 @@ public final class ShopService {
 			case "sell" -> {
 				long before = ModData.balance(player);
 				apply(player, Economy.sell(ModData.get(player), before), "sold", "nothing_to_sell");
+				Progression.advance(player, Contract.Type.SELL, ModData.balance(player) - before);
 			}
 			case "upgrade" -> {
 				if (arg >= 0 && arg < Upgrade.values().length) {
@@ -65,6 +95,24 @@ public final class ShopService {
 			default -> {
 			}
 		}
+	}
+
+	/** Начать шахту заново после победы: прогресс покупок сгорает, бонус к доходу растёт у всех. */
+	private static void prestige(ServerPlayer player) {
+		MinecraftServer server = player.level().getServer();
+		TeamData team = ModData.team(server);
+		ServerLevel mine = server.getLevel(DigToTheCenter.MINE);
+		if (mine == null || !team.completed() || player.getY() < Shaft.SURFACE_Y) {
+			return;
+		}
+		ShaftGenerator.start(server, mine, team.era() + 1);
+		for (ServerPlayer other : server.getPlayerList().getPlayers()) {
+			if (Travel.inMine(other)) {
+				Travel.toSurface(other);
+			}
+		}
+		server.getPlayerList().broadcastSystemMessage(
+				Component.translatable("message.digtothecenter.reborn", team.era() + 1), false);
 	}
 
 	private static void apply(ServerPlayer player, Economy.Result result, String ok, String fail) {
@@ -100,7 +148,11 @@ public final class ShopService {
 		LAST_SPIN.put(player.getUUID(), now);
 		int sector = player.getRandom().nextInt(Economy.wheelSize());
 		long win = bet * Economy.wheelMultiplier(sector);
-		ModData.setBalance(player, balance - bet + win);
+		if (win == 0 && ModData.get(player).has(Skill.LUCKY_WHEEL)) {
+			ModData.setBalance(player, balance - bet + bet * 35 / 100);
+		} else {
+			ModData.setBalance(player, balance - bet + win);
+		}
 		ServerPlayNetworking.send(player, new Payloads.WheelResult(sector, bet, win));
 		if (win > 0) {
 			Effects.fireworks(player, Economy.wheelMultiplier(sector));

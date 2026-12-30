@@ -132,7 +132,6 @@ for i, (name, base, ore, r, e) in enumerate(LAYERS):
     tr(f"block.{NS}.{name}", r, e)
     tr(f"block.{NS}.{name}_ore", f"Руда: {r.lower()}", f"{e} Ore")
 block("reinforced_bedrock", spots(noise((45, 45, 50), 30, 50), (120, 20, 20), 5, 51))
-block("earth_core", spots(noise((255, 190, 40), 35, 60), (255, 255, 230), 10, 61))
 tr(f"block.{NS}.reinforced_bedrock", "Усиленный бедрок", "Reinforced Bedrock")
 tr(f"block.{NS}.earth_core", "Ядро Земли", "Earth Core")
 
@@ -182,6 +181,7 @@ write_json(ASSETS / "blockstates/fortune_wheel.json", {"variants": {"": {"model"
 write_json(ASSETS / "items/fortune_wheel.json", {"model": {"type": "minecraft:model", "model": f"{NS}:block/fortune_wheel"}})
 tr(f"block.{NS}.fortune_wheel", "Колесо фортуны", "Wheel of Fortune")
 
+exec(pathlib.Path("tools/rpg_assets.py").read_text(encoding="utf-8"))
 exec(pathlib.Path("tools/tool_models.py").read_text(encoding="utf-8"))
 exec(pathlib.Path("tools/shop_models.py").read_text(encoding="utf-8"))
 
@@ -224,8 +224,8 @@ for key, r, e in [
     ("tool.digtothecenter.pneumo_drill", "3×3, гранит", "3×3, granite"),
     ("tool.digtothecenter.sticky_bomb", "бросок: взрыв, сланец", "throw: blast, slate"),
     ("tool.digtothecenter.plasma_cutter", "копает + луч, обсидиан", "digs + beam, obsidian"),
-    ("tool.digtothecenter.black_hole", "бросок: дыра, барьер", "cast: void, barrier"),
-    ("tool.digtothecenter.orbital_drill", "удар с орбиты, ядро", "orbital strike, core"),
+    ("tool.digtothecenter.black_hole", "дыра, пробивает барьер", "void, breaks barrier"),
+    ("tool.digtothecenter.orbital_drill", "удар с орбиты, бьёт Ядро", "orbital strike, hurts Core"),
     ("wheel.digtothecenter.title", "Колесо фортуны", "Wheel of Fortune"),
     ("wheel.digtothecenter.all_in", "Всё", "All in"),
     ("wheel.digtothecenter.spinning", "Крутится...", "Spinning..."),

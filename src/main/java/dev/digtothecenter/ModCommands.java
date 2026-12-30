@@ -64,7 +64,7 @@ final class ModCommands {
 	private static int reset(CommandSourceStack source) {
 		MinecraftServer server = source.getServer();
 		TeamData team = ModData.team(server);
-		ModData.setTeam(server, new TeamData(-1, 0, false, team.money()));
+		ModData.setTeam(server, new TeamData(-1, 0, false, team.money(), team.era(), TeamData.VERSION));
 		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
 			if (Travel.inMine(player)) {
 				Travel.toSurface(player);

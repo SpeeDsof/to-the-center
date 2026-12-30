@@ -4,13 +4,18 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.block.state.BlockState;
 
 import dev.digtothecenter.content.ModContent;
+import dev.digtothecenter.core.Layer;
 import dev.digtothecenter.core.Shaft;
 
-/** Постройки на площадке: лавка торговца, колесо фортуны и дорожки. */
+/** Лагерь старателей: летающий остров с копром над шахтой, лавкой, колесом и выставкой руд. */
 final class Decor {
-	private static final int Y = Shaft.SURFACE_Y + 1;
+	private static final int FLOOR = Shaft.SURFACE_Y;
+	private static final int Y = FLOOR + 1;
+	private static final int ISLAND = 19;
 	static final BlockPos WHEEL = new BlockPos(-4, Y + 1, 10);
 	private static final BlockPos SHOPKEEPER = new BlockPos(4, Y, 9);
 
@@ -18,27 +23,84 @@ final class Decor {
 	}
 
 	static void ensure(ServerLevel level) {
-		if (level.getBlockState(WHEEL).is(ModContent.WHEEL) && level.getBlockState(SHOPKEEPER).is(ModContent.SHOPKEEPER)) {
-			return;
+		if (!level.getBlockState(WHEEL).is(ModContent.WHEEL) || !level.getBlockState(SHOPKEEPER).is(ModContent.SHOPKEEPER)) {
+			stage(level);
+			stall(level);
 		}
-		int floor = Shaft.SURFACE_Y;
-		// Окантовка шахты и дорожки к лавке и колесу.
-		for (int i = -6; i <= 6; i++) {
-			set(level, i, floor, -6, Blocks.POLISHED_BLACKSTONE);
-			set(level, i, floor, 6, Blocks.POLISHED_BLACKSTONE);
-			set(level, -6, floor, i, Blocks.POLISHED_BLACKSTONE);
-			set(level, 6, floor, i, Blocks.POLISHED_BLACKSTONE);
-		}
-		for (int x : new int[] {-6, 6}) {
-			for (int z : new int[] {-6, 6}) {
-				set(level, x, Y, z, Blocks.POLISHED_BLACKSTONE_WALL);
-				set(level, x, Y + 1, z, Blocks.LANTERN);
+	}
+
+	static void build(ServerLevel level) {
+		island(level);
+		headframe(level);
+		stage(level);
+		stall(level);
+		museum(level);
+		camp(level);
+	}
+
+	private static void island(ServerLevel level) {
+		int hole = Shaft.RADIUS + 1;
+		for (int x = -ISLAND; x <= ISLAND; x++) {
+			for (int z = -ISLAND; z <= ISLAND; z++) {
+				// Старые постройки над площадкой убираются.
+				for (int h = 0; h < 14; h++) {
+					set(level, x, Y + h, z, Blocks.AIR);
+				}
+				int ring = Math.max(Math.abs(x), Math.abs(z));
+				double distance = Math.hypot(x, z);
+				if (ring <= Shaft.RADIUS) {
+					continue;
+				}
+				if (distance > ISLAND) {
+					set(level, x, FLOOR, z, Blocks.AIR);
+					continue;
+				}
+				int noise = Math.floorMod(x * 734287 + z * 912271, 17);
+				Block top = ring == hole ? Blocks.POLISHED_BLACKSTONE
+						: Math.abs(x) <= 1 || Math.abs(z) <= 1 ? Blocks.DIRT_PATH
+						: noise < 2 ? Blocks.COARSE_DIRT : noise == 2 ? Blocks.MOSS_BLOCK : Blocks.GRASS_BLOCK;
+				set(level, x, FLOOR, z, top);
+				if (ring <= hole) {
+					continue;
+				}
+				int depth = 1 + (int) ((ISLAND - distance) * 0.8) + noise % 3;
+				for (int d = 1; d <= depth; d++) {
+					set(level, x, FLOOR - d, z, d < 3 ? Blocks.DIRT : d < 7 ? Blocks.STONE : Blocks.DEEPSLATE);
+				}
+				if (distance > ISLAND - 1.2) {
+					set(level, x, Y, z, Blocks.SPRUCE_FENCE);
+					if (noise % 5 == 0) {
+						set(level, x, Y + 1, z, Blocks.LANTERN);
+					}
+				}
 			}
 		}
-		// Сцена колеса: пурпурный ковёр, пьедестал и колонны с огнями.
+	}
+
+	/** Копёр: четыре опоры и фонарь над стволом. */
+	private static void headframe(ServerLevel level) {
+		for (int x : new int[] {-6, 6}) {
+			for (int z : new int[] {-6, 6}) {
+				for (int h = 0; h < 8; h++) {
+					set(level, x, Y + h, z, Blocks.SPRUCE_LOG);
+				}
+				set(level, x, Y + 9, z, Blocks.LANTERN);
+			}
+		}
+		for (int i = -6; i <= 6; i++) {
+			set(level, i, Y + 8, -6, Blocks.SPRUCE_PLANKS);
+			set(level, i, Y + 8, 6, Blocks.SPRUCE_PLANKS);
+			set(level, -6, Y + 8, i, Blocks.SPRUCE_PLANKS);
+			set(level, 6, Y + 8, i, Blocks.SPRUCE_PLANKS);
+			set(level, i, Y + 9, 0, Blocks.DARK_OAK_PLANKS);
+		}
+		set(level, 0, Y + 10, 0, Blocks.SEA_LANTERN);
+	}
+
+	private static void stage(ServerLevel level) {
 		for (int x = -7; x <= -1; x++) {
 			for (int z = 7; z <= 11; z++) {
-				set(level, x, floor, z, (x + z) % 2 == 0 ? Blocks.PURPUR_BLOCK : Blocks.POLISHED_BLACKSTONE);
+				set(level, x, FLOOR, z, (x + z) % 2 == 0 ? Blocks.PURPUR_BLOCK : Blocks.POLISHED_BLACKSTONE);
 			}
 		}
 		set(level, -4, Y, 10, Blocks.QUARTZ_PILLAR);
@@ -49,10 +111,12 @@ final class Decor {
 			set(level, x, Y + 2, 10, Blocks.PURPUR_PILLAR);
 			set(level, x, Y + 3, 10, Blocks.SEA_LANTERN);
 		}
-		// Лавка с полосатой крышей.
+	}
+
+	private static void stall(ServerLevel level) {
 		for (int x = 2; x <= 6; x++) {
 			for (int z = 8; z <= 11; z++) {
-				set(level, x, floor, z, Blocks.SPRUCE_PLANKS);
+				set(level, x, FLOOR, z, Blocks.SPRUCE_PLANKS);
 				for (int h = 0; h < 3; h++) {
 					set(level, x, Y + h, z, z == 11 ? Blocks.SPRUCE_PLANKS : Blocks.AIR);
 				}
@@ -74,6 +138,43 @@ final class Decor {
 			set(level, x, Y, 8, ModContent.COUNTER);
 		}
 		set(level, SHOPKEEPER.getX(), SHOPKEEPER.getY(), SHOPKEEPER.getZ(), ModContent.SHOPKEEPER);
+	}
+
+	/** Постаменты с образцами всех слоёв вдоль северного края. */
+	private static void museum(ServerLevel level) {
+		int i = 0;
+		for (Layer layer : Layer.values()) {
+			int x = -10 + i * 3 - (i > 3 ? 1 : 0);
+			set(level, x, Y, -12, Blocks.POLISHED_ANDESITE);
+			set(level, x, Y + 1, -12, ModContent.ORES.get(layer));
+			i++;
+		}
+	}
+
+	private static void camp(ServerLevel level) {
+		set(level, 12, Y, 2, Blocks.CAMPFIRE);
+		set(level, 12, Y, 4, Blocks.STRIPPED_SPRUCE_LOG);
+		set(level, 14, Y, 2, Blocks.STRIPPED_SPRUCE_LOG);
+		set(level, -12, Y, 2, Blocks.CRAFTING_TABLE);
+		set(level, -12, Y, 3, Blocks.BARREL);
+		set(level, -13, Y, 3, Blocks.BARREL);
+		set(level, -12, Y + 1, 3, Blocks.LANTERN);
+		for (int[] tree : new int[][] {{-13, -8}, {13, -8}, {-11, 12}, {12, 11}}) {
+			BlockState leaves = Blocks.SPRUCE_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true);
+			for (int h = 2; h <= 6; h++) {
+				int r = h >= 5 ? 1 : 2;
+				for (int x = -r; x <= r; x++) {
+					for (int z = -r; z <= r; z++) {
+						if (Math.abs(x) + Math.abs(z) <= r) {
+							level.setBlock(new BlockPos(tree[0] + x, Y + h, tree[1] + z), leaves, Block.UPDATE_ALL);
+						}
+					}
+				}
+			}
+			for (int h = 0; h < 6; h++) {
+				set(level, tree[0], Y + h, tree[1], Blocks.SPRUCE_LOG);
+			}
+		}
 	}
 
 	private static void set(ServerLevel level, int x, int y, int z, Block block) {

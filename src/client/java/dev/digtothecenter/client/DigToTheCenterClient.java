@@ -26,7 +26,15 @@ public class DigToTheCenterClient implements ClientModInitializer {
 		KeyMapping surface = KeyBindingHelper.registerKeyBinding(new KeyMapping(
 				"key.digtothecenter.surface", InputConstants.Type.KEYSYM, InputConstants.KEY_U, category));
 
+		KeyMapping journal = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+				"key.digtothecenter.journal", InputConstants.Type.KEYSYM, InputConstants.KEY_J, category));
+
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
+			while (journal.consumeClick()) {
+				if (client.player != null && client.screen == null && client.player.level().dimension() == DigToTheCenter.MINE) {
+					client.setScreen(new JournalScreen());
+				}
+			}
 			while (toggleHud.consumeClick()) {
 				DepthHud.toggle();
 			}
@@ -56,6 +64,9 @@ public class DigToTheCenterClient implements ClientModInitializer {
 		});
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.Victory.TYPE, (payload, context) ->
 				context.client().setScreen(new VictoryScreen(payload.earned(), payload.blocks(), payload.level())));
+
+		ClientPlayNetworking.registerGlobalReceiver(Payloads.Toast.TYPE,
+				(payload, context) -> Toasts.add(payload.title(), payload.text(), payload.color()));
 
 		HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, DigToTheCenter.id("depth_hud"), DepthHud::render);
 	}

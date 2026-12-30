@@ -1,12 +1,13 @@
 package dev.digtothecenter.core;
 
-/** Древо навыков: у части веток есть требование к другой ветке. */
+/** Улучшения в лавке: у части есть требование к другому улучшению. */
 public enum Upgrade {
 	POWER("power", 40, 1.45, 15, null, 0),
 	BACKPACK("backpack", 50, 1.45, 15, null, 0),
 	INCOME("income", 150, 1.55, 15, null, 0),
 	SPEED("speed", 250, 1.7, 8, POWER, 3),
-	LUCK("luck", 400, 1.6, 10, INCOME, 3);
+	LUCK("luck", 400, 1.6, 10, INCOME, 3),
+	SUIT("suit", 600, 3.0, 5, null, 0);
 
 	private final String id;
 	private final long basePrice;

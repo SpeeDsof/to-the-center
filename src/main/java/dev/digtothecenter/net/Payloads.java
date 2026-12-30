@@ -80,6 +80,19 @@ public final class Payloads {
 		}
 	}
 
+	/** Уведомление о находке, событии или задании. */
+	public record Toast(Component title, Component text, int color) implements CustomPacketPayload {
+		public static final CustomPacketPayload.Type<Toast> TYPE = new CustomPacketPayload.Type<>(DigToTheCenter.id("toast"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, Toast> CODEC = StreamCodec.composite(
+				ComponentSerialization.TRUSTED_STREAM_CODEC, Toast::title, ComponentSerialization.TRUSTED_STREAM_CODEC, Toast::text,
+				ByteBufCodecs.INT, Toast::color, Toast::new);
+
+		@Override
+		public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
+			return TYPE;
+		}
+	}
+
 	private Payloads() {
 	}
 
@@ -90,6 +103,7 @@ public final class Payloads {
 		PayloadTypeRegistry.playS2C().register(Victory.TYPE, Victory.CODEC);
 		PayloadTypeRegistry.playS2C().register(OpenWheel.TYPE, OpenWheel.CODEC);
 		PayloadTypeRegistry.playS2C().register(WheelResult.TYPE, WheelResult.CODEC);
+		PayloadTypeRegistry.playS2C().register(Toast.TYPE, Toast.CODEC);
 		ServerPlayNetworking.registerGlobalReceiver(Action.TYPE,
 				(payload, context) -> ShopService.handle(context.player(), payload.action(), payload.arg()));
 	}

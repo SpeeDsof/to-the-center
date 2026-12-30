@@ -71,7 +71,7 @@ public class ShopScreen extends Screen {
 			sell.accent = Ui.GREEN;
 		} else if (tab == Tab.UPGRADES) {
 			for (Upgrade u : Upgrade.values()) {
-				rows.add(button(left + 8, top + 53 + 29 * u.ordinal(), W - 16, 28,
+				rows.add(button(left + 8, top + 53 + 25 * u.ordinal(), W - 16, 24,
 						Component.empty(), () -> send("upgrade", u.ordinal())));
 			}
 		} else if (tab == Tab.LIFT) {
@@ -170,6 +170,7 @@ public class ShopScreen extends Screen {
 			case INCOME -> String.format(Locale.ROOT, "x%.2f", data.multiplier());
 			case SPEED -> "+" + Math.round(data.speedBonus() * 100) + "%";
 			case LUCK -> Math.round(data.luckChance() * 100) + "%";
+			case SUIT -> Integer.toString(data.heatShield());
 		};
 	}
 
@@ -181,6 +182,7 @@ public class ShopScreen extends Screen {
 			case INCOME -> Items.GOLD_INGOT;
 			case SPEED -> Items.FEATHER;
 			case LUCK -> Items.RABBIT_FOOT;
+			case SUIT -> Items.LEATHER_CHESTPLATE;
 		});
 		row.icon = icon;
 		row.setMessage(Component.translatable("shop.digtothecenter.upgrade_name",
