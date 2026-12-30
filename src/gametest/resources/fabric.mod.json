@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "digtothecenter-test",
+  "version": "1.0.0",
+  "name": "Dig To The Center tests",
+  "environment": "client",
+  "entrypoints": {
+    "fabric-client-gametest": ["dev.digtothecenter.test.SmokeTest"]
+  }
+}

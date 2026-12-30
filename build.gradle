@@ -39,3 +39,17 @@ java {
 	sourceCompatibility = JavaVersion.VERSION_21
 	targetCompatibility = JavaVersion.VERSION_21
 }
+
+// Проверка в настоящей игре: клиентские тесты делают скриншоты (запускаются в GitHub Actions).
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = "digtothecenter-test"
+		enableGameTests = false
+		enableClientGameTests = true
+	}
+}
+
+dependencies {
+	gametestImplementation sourceSets.client.output
+}
