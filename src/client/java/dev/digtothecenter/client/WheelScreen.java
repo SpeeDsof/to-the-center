@@ -17,7 +17,7 @@ import net.minecraft.util.Util;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 
 import dev.digtothecenter.DigToTheCenter;
-import dev.digtothecenter.core.Economy;
+import dev.digtothecenter.core.Wheel;
 import dev.digtothecenter.core.Format;
 import dev.digtothecenter.data.HudView;
 import dev.digtothecenter.data.ModData;
@@ -63,7 +63,7 @@ public class WheelScreen extends Screen {
 	void spin(int sector, long newBet, long newWin) {
 		bet = newBet;
 		win = newWin;
-		float step = 360.0F / Economy.wheelSize();
+		float step = 360.0F / Wheel.size();
 		float wanted = 360 - (sector + 0.5F) * step;
 		startAngle = angle;
 		targetAngle = angle + 360 * 5 + ((wanted - angle % 360) + 360) % 360;
@@ -110,7 +110,7 @@ public class WheelScreen extends Screen {
 		float t = Math.min(1.0F, (Util.getMillis() - startTime) / (float) DURATION);
 		float eased = 1 - (1 - t) * (1 - t) * (1 - t);
 		angle = startAngle + (targetAngle - startAngle) * eased;
-		int sector = (int) (angle / (360.0F / Economy.wheelSize()));
+		int sector = (int) (angle / (360.0F / Wheel.size()));
 		if (sector != lastSector) {
 			lastSector = sector;
 			tickTime = Util.getMillis();
@@ -164,9 +164,9 @@ public class WheelScreen extends Screen {
 		g.pose().rotate((float) Math.toRadians(angle % 360));
 		g.blit(RenderPipelines.GUI_TEXTURED, TEXTURE, -SIZE / 2, -SIZE / 2, 0.0F, 0.0F, SIZE, SIZE, SIZE, SIZE);
 		// Подписи множителей вращаются вместе с колесом.
-		float step = 360.0F / Economy.wheelSize();
-		for (int i = 0; i < Economy.wheelSize(); i++) {
-			int multiplier = Economy.wheelMultiplier(i);
+		float step = 360.0F / Wheel.size();
+		for (int i = 0; i < Wheel.size(); i++) {
+			int multiplier = Wheel.multiplier(i);
 			if (multiplier < 5) {
 				continue;
 			}

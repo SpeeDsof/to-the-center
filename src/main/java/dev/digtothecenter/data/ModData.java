@@ -1,5 +1,7 @@
 package dev.digtothecenter.data;
 
+import java.util.List;
+
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 
@@ -20,37 +22,45 @@ public final class ModData {
 	private static final Codec<PlayerData> PLAYER_CODEC = RecordCodecBuilder.create(i -> i.group(
 			Codec.LONG.optionalFieldOf("money", 0L).forGetter(PlayerData::money),
 			Codec.LONG.optionalFieldOf("earned", 0L).forGetter(PlayerData::earned),
-			Codec.LONG.optionalFieldOf("xp", 0L).forGetter(PlayerData::xp),
-			Codec.INT.optionalFieldOf("level", 1).forGetter(PlayerData::level),
-			Codec.LONG.optionalFieldOf("blocks_mined", 0L).forGetter(PlayerData::blocksMined),
-			Codec.LONG.optionalFieldOf("bag_count", 0L).forGetter(PlayerData::bagCount),
-			Codec.LONG.optionalFieldOf("bag_value", 0L).forGetter(PlayerData::bagValue),
+			Codec.LONG.optionalFieldOf("blocks", 0L).forGetter(PlayerData::blocks),
 			Codec.INT.optionalFieldOf("tool", 0).forGetter(PlayerData::tool),
-			Codec.INT.listOf().optionalFieldOf("upgrades", java.util.List.of()).forGetter(PlayerData::upgrades),
-			Codec.LONG.optionalFieldOf("skills", 0L).forGetter(PlayerData::skills),
-			Codec.INT.optionalFieldOf("artifacts", 0).forGetter(PlayerData::artifacts),
-			Codec.INT.optionalFieldOf("prestige", 0).forGetter(PlayerData::prestige),
-			Codec.INT.optionalFieldOf("era", 0).forGetter(PlayerData::era),
-			Codec.LONG.listOf().optionalFieldOf("contracts", java.util.List.of()).forGetter(PlayerData::contractData),
-			Codec.INT.optionalFieldOf("contracts_done", 0).forGetter(PlayerData::contractsDone)
+			Codec.INT.listOf().optionalFieldOf("gear", List.of()).forGetter(PlayerData::gear),
+			Codec.INT.listOf().optionalFieldOf("abilities", List.of()).forGetter(PlayerData::abilities),
+			Codec.INT.listOf().optionalFieldOf("bag", List.of()).forGetter(PlayerData::bag),
+			Codec.INT.listOf().optionalFieldOf("stash", List.of()).forGetter(PlayerData::stash),
+			Codec.LONG.optionalFieldOf("relics", 0L).forGetter(PlayerData::relics),
+			Codec.INT.optionalFieldOf("picks", 0).forGetter(PlayerData::picks),
+			Codec.INT.listOf().optionalFieldOf("offer", List.of()).forGetter(PlayerData::offer),
+			Codec.INT.optionalFieldOf("run", 0).forGetter(PlayerData::run)
 	).apply(i, PlayerData::new));
 
 	private static final Codec<TeamData> TEAM_CODEC = RecordCodecBuilder.create(i -> i.group(
 			Codec.INT.optionalFieldOf("next_row", -1).forGetter(TeamData::nextRow),
-			Codec.INT.optionalFieldOf("deepest", 0).forGetter(TeamData::deepest),
-			Codec.BOOL.optionalFieldOf("completed", false).forGetter(TeamData::completed),
+			Codec.INT.optionalFieldOf("run", 0).forGetter(TeamData::run),
+			Codec.INT.optionalFieldOf("opened", 0).forGetter(TeamData::opened),
+			Codec.INT.optionalFieldOf("shards", 0).forGetter(TeamData::shards),
+			Codec.BOOL.optionalFieldOf("core_dead", false).forGetter(TeamData::coreDead),
 			Codec.LONG.optionalFieldOf("money", 0L).forGetter(TeamData::money),
-			Codec.INT.optionalFieldOf("era", 0).forGetter(TeamData::era),
-			Codec.INT.optionalFieldOf("version", 0).forGetter(TeamData::version)
+			Codec.INT.optionalFieldOf("play_seconds", 0).forGetter(TeamData::playSeconds),
+			Codec.INT.optionalFieldOf("deepest", 0).forGetter(TeamData::deepest),
+			Codec.INT.optionalFieldOf("version", 0).forGetter(TeamData::version),
+			Codec.LONG.optionalFieldOf("seed", 0L).forGetter(TeamData::seed)
 	).apply(i, TeamData::new));
 
 	private static final Codec<HudView> VIEW_CODEC = RecordCodecBuilder.create(i -> i.group(
 			Codec.LONG.fieldOf("balance").forGetter(HudView::balance),
-			Codec.INT.fieldOf("team_depth").forGetter(HudView::teamDepth),
+			Codec.INT.fieldOf("opened").forGetter(HudView::opened),
+			Codec.INT.fieldOf("shards").forGetter(HudView::shards),
+			Codec.INT.fieldOf("radar_distance").forGetter(HudView::radarDistance),
+			Codec.INT.fieldOf("radar_angle").forGetter(HudView::radarAngle),
+			Codec.INT.fieldOf("radar_dy").forGetter(HudView::radarDy),
 			Codec.INT.fieldOf("combo").forGetter(HudView::combo),
-			Codec.INT.fieldOf("rush_seconds").forGetter(HudView::rushSeconds),
+			Codec.INT.fieldOf("rush").forGetter(HudView::rushSeconds),
 			Codec.INT.fieldOf("heat").forGetter(HudView::heat),
-			Codec.BOOL.fieldOf("completed").forGetter(HudView::completed)
+			Codec.INT.fieldOf("cd0").forGetter(HudView::cd0),
+			Codec.INT.fieldOf("cd1").forGetter(HudView::cd1),
+			Codec.INT.fieldOf("cd2").forGetter(HudView::cd2),
+			Codec.BOOL.fieldOf("core_dead").forGetter(HudView::coreDead)
 	).apply(i, HudView::new));
 
 	public static final AttachmentType<PlayerData> PLAYER = AttachmentRegistry.create(
@@ -61,6 +71,11 @@ public final class ModData {
 	public static final AttachmentType<HudView> VIEW = AttachmentRegistry.create(
 			DigToTheCenter.id("view"),
 			b -> b.syncWith(ByteBufCodecs.fromCodec(VIEW_CODEC), AttachmentSyncPredicate.targetOnly()));
+
+	/** Место в шахте, откуда игрок поднялся: туда можно вернуться. */
+	public static final AttachmentType<Vec3> FACE_POS = AttachmentRegistry.create(
+			DigToTheCenter.id("face_pos"),
+			b -> b.persistent(Vec3.CODEC).copyOnDeath());
 
 	/** Куда вернуть игрока по /dtc leave. */
 	public static final AttachmentType<Vec3> RETURN_POS = AttachmentRegistry.create(

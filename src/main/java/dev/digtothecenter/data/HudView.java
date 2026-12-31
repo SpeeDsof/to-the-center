@@ -1,6 +1,14 @@
 package dev.digtothecenter.data;
 
-/** То, что клиенту нужно сверх личных данных. */
-public record HudView(long balance, int teamDepth, int combo, int rushSeconds, int heat, boolean completed) {
-	public static final HudView EMPTY = new HudView(0, 0, 0, 0, 0, false);
+/**
+ * То, что клиенту нужно сверх личных данных. radar*: расстояние до осколка (-1 — нет),
+ * угол относительно взгляда и разница по высоте. cd* — остаток перезарядки в процентах.
+ */
+public record HudView(long balance, int opened, int shards, int radarDistance, int radarAngle, int radarDy,
+		int combo, int rushSeconds, int heat, int cd0, int cd1, int cd2, boolean coreDead) {
+	public static final HudView EMPTY = new HudView(0, 0, 0, -1, 0, 0, 0, 0, 0, 0, 0, 0, false);
+
+	public int cooldown(int ability) {
+		return ability == 0 ? cd0 : ability == 1 ? cd1 : cd2;
+	}
 }

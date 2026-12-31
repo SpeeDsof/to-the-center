@@ -11,7 +11,7 @@ import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 
 import dev.digtothecenter.DigToTheCenter;
-import dev.digtothecenter.game.ShopService;
+import dev.digtothecenter.game.Actions;
 
 public final class Payloads {
 	public record Action(String action, int arg) implements CustomPacketPayload {
@@ -46,11 +46,11 @@ public final class Payloads {
 		}
 	}
 
-	public record Victory(long earned, long blocks, int level) implements CustomPacketPayload {
+	public record Victory(long earned, long blocks, int seconds, int relics) implements CustomPacketPayload {
 		public static final CustomPacketPayload.Type<Victory> TYPE = new CustomPacketPayload.Type<>(DigToTheCenter.id("victory"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, Victory> CODEC = StreamCodec.composite(
 				ByteBufCodecs.VAR_LONG, Victory::earned, ByteBufCodecs.VAR_LONG, Victory::blocks,
-				ByteBufCodecs.VAR_INT, Victory::level, Victory::new);
+				ByteBufCodecs.VAR_INT, Victory::seconds, ByteBufCodecs.VAR_INT, Victory::relics, Victory::new);
 
 		@Override
 		public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
@@ -105,6 +105,6 @@ public final class Payloads {
 		PayloadTypeRegistry.playS2C().register(WheelResult.TYPE, WheelResult.CODEC);
 		PayloadTypeRegistry.playS2C().register(Toast.TYPE, Toast.CODEC);
 		ServerPlayNetworking.registerGlobalReceiver(Action.TYPE,
-				(payload, context) -> ShopService.handle(context.player(), payload.action(), payload.arg()));
+				(payload, context) -> Actions.handle(context.player(), payload.action(), payload.arg()));
 	}
 }

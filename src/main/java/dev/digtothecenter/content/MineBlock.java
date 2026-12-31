@@ -1,56 +1,38 @@
 package dev.digtothecenter.content;
 
-import net.minecraft.core.BlockPos;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockBehaviour;
-import net.minecraft.world.level.block.state.BlockState;
 
-import dev.digtothecenter.core.Layer;
-import dev.digtothecenter.core.Shaft;
-import dev.digtothecenter.data.ModData;
+import dev.digtothecenter.core.Ore;
+import dev.digtothecenter.core.Zone;
 
-/** Блок шахты. layer == null у барьера, ядра, пилонов и находок. */
+/** Любой блок шахты, который можно выкопать инструментом или способностью. */
 public class MineBlock extends Block {
-	private final Layer layer;
-	private final boolean ore;
-	private final int requiredTier;
+	public enum Kind {
+		ROCK, ORE, SHARD, RELIC, CHEST, TNT, HAZARD, CORE, PYLON
+	}
 
-	public MineBlock(Layer layer, boolean ore, int requiredTier, BlockBehaviour.Properties properties) {
+	private final Kind kind;
+	private final Zone zone;
+	private final Ore ore;
+
+	public MineBlock(Kind kind, Zone zone, Ore ore, BlockBehaviour.Properties properties) {
 		super(properties);
-		this.layer = layer;
+		this.kind = kind;
+		this.zone = zone;
 		this.ore = ore;
-		this.requiredTier = requiredTier;
 	}
 
-	public Layer layer() {
-		return layer;
+	public Kind kind() {
+		return kind;
 	}
 
-	/** requiredTier < 0 означает «как у слоя на этой высоте» (находки). */
-	public int requiredTier(BlockPos pos) {
-		return requiredTier >= 0 ? requiredTier : Layer.atRow(Shaft.rowOf(pos.getY())).requiredTier();
+	/** Только у породы и ловушек, привязанных к зоне. */
+	public Zone zone() {
+		return zone;
 	}
 
-	/** Тир, которым игрок копает прямо сейчас: рука и чужие предметы — нулевой. */
-	public static int heldTier(Player player) {
-		if (!(player.getMainHandItem().getItem() instanceof MineToolItem tool)) {
-			return 0;
-		}
-		// Гаджетом по левой кнопке не копают вообще.
-		return tool.tier().digs() ? Math.min(tool.tier().ordinal(), ModData.get(player).tool()) : -1;
-	}
-
-	@Override
-	protected float getDestroyProgress(BlockState state, Player player, BlockGetter level, BlockPos pos) {
-		if (!player.isCreative() && heldTier(player) < requiredTier(pos)) {
-			return 0.0F;
-		}
-		return super.getDestroyProgress(state, player, level, pos);
-	}
-
-	public boolean ore() {
+	public Ore ore() {
 		return ore;
 	}
 }

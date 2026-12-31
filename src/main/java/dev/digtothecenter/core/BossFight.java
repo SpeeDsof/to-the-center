@@ -11,8 +11,8 @@ public final class BossFight {
 	private int phase = 1;
 	private boolean shield = true;
 
-	public BossFight(int players, int prestige) {
-		maxHp = Math.round(3000 * (1 + 0.6 * (Math.max(1, players) - 1)) * (1 + 0.5 * prestige));
+	public BossFight(int players) {
+		maxHp = Math.round(4000 * (1 + 0.6 * (Math.max(1, players) - 1)));
 		hp = maxHp;
 	}
 
@@ -53,16 +53,15 @@ public final class BossFight {
 		return Result.HIT;
 	}
 
-	/** Урон по Ядру одним ударом копалки (ability = false) или способностью. */
-	public static long damageOf(ToolTier tier, PlayerData data, boolean ability) {
-		double base = !ability ? 8 + 3 * tier.ordinal() : switch (tier) {
-			case STICKY_BOMB -> 60;
-			case PLASMA_CUTTER -> 110;
-			case BLACK_HOLE -> 220;
-			case ORBITAL_DRILL -> 500;
-			default -> 0;
-		};
-		double k = (1 + 0.1 * data.upgrade(Upgrade.POWER)) * (data.has(Skill.CORE_BREAKER) ? 1.6 : 1);
+	/** Урон ударом инструмента (ability == null) или способностью. */
+	public static long damageOf(PlayerData data, Ability ability) {
+		double base = ability == null ? 12 + 7 * data.tool()
+				: switch (ability) {
+					case DYNAMITE -> 80;
+					case LASER -> 160;
+					case BLACK_HOLE -> 260;
+				} * data.ability(ability);
+		double k = (1 + 0.08 * data.gear(Gear.POWER)) * (data.has(Relic.SLAYER) ? 1.5 : 1);
 		return Math.round(base * k);
 	}
 }

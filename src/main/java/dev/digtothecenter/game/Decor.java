@@ -8,16 +8,16 @@ import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
 
 import dev.digtothecenter.content.ModContent;
-import dev.digtothecenter.core.Layer;
+import dev.digtothecenter.core.Ore;
 import dev.digtothecenter.core.Shaft;
 
 /** Лагерь старателей: летающий остров с копром над шахтой, лавкой, колесом и выставкой руд. */
 final class Decor {
 	private static final int FLOOR = Shaft.SURFACE_Y;
 	private static final int Y = FLOOR + 1;
-	private static final int ISLAND = 19;
-	static final BlockPos WHEEL = new BlockPos(-4, Y + 1, 10);
-	private static final BlockPos SHOPKEEPER = new BlockPos(4, Y, 9);
+	private static final int ISLAND = 25;
+	static final BlockPos WHEEL = new BlockPos(-6, Y + 1, 14);
+	static final BlockPos SHOPKEEPER = new BlockPos(5, Y, 13);
 
 	private Decor() {
 	}
@@ -79,87 +79,86 @@ final class Decor {
 
 	/** Копёр: четыре опоры и фонарь над стволом. */
 	private static void headframe(ServerLevel level) {
-		for (int x : new int[] {-6, 6}) {
-			for (int z : new int[] {-6, 6}) {
+		for (int x : new int[] {-9, 9}) {
+			for (int z : new int[] {-9, 9}) {
 				for (int h = 0; h < 8; h++) {
 					set(level, x, Y + h, z, Blocks.SPRUCE_LOG);
 				}
 				set(level, x, Y + 9, z, Blocks.LANTERN);
 			}
 		}
-		for (int i = -6; i <= 6; i++) {
-			set(level, i, Y + 8, -6, Blocks.SPRUCE_PLANKS);
-			set(level, i, Y + 8, 6, Blocks.SPRUCE_PLANKS);
-			set(level, -6, Y + 8, i, Blocks.SPRUCE_PLANKS);
-			set(level, 6, Y + 8, i, Blocks.SPRUCE_PLANKS);
+		for (int i = -9; i <= 9; i++) {
+			set(level, i, Y + 8, -9, Blocks.SPRUCE_PLANKS);
+			set(level, i, Y + 8, 9, Blocks.SPRUCE_PLANKS);
+			set(level, -9, Y + 8, i, Blocks.SPRUCE_PLANKS);
+			set(level, 9, Y + 8, i, Blocks.SPRUCE_PLANKS);
 			set(level, i, Y + 9, 0, Blocks.DARK_OAK_PLANKS);
 		}
 		set(level, 0, Y + 10, 0, Blocks.SEA_LANTERN);
 	}
 
 	private static void stage(ServerLevel level) {
-		for (int x = -7; x <= -1; x++) {
-			for (int z = 7; z <= 11; z++) {
+		for (int x = -9; x <= -3; x++) {
+			for (int z = 11; z <= 15; z++) {
 				set(level, x, FLOOR, z, (x + z) % 2 == 0 ? Blocks.PURPUR_BLOCK : Blocks.POLISHED_BLACKSTONE);
 			}
 		}
-		set(level, -4, Y, 10, Blocks.QUARTZ_PILLAR);
-		set(level, -4, Y + 1, 10, ModContent.WHEEL);
-		for (int x : new int[] {-7, -1}) {
-			set(level, x, Y, 10, Blocks.GOLD_BLOCK);
-			set(level, x, Y + 1, 10, Blocks.PURPUR_PILLAR);
-			set(level, x, Y + 2, 10, Blocks.PURPUR_PILLAR);
-			set(level, x, Y + 3, 10, Blocks.SEA_LANTERN);
+		set(level, -6, Y, 14, Blocks.QUARTZ_PILLAR);
+		set(level, -6, Y + 1, 14, ModContent.WHEEL);
+		for (int x : new int[] {-9, -3}) {
+			set(level, x, Y, 14, Blocks.GOLD_BLOCK);
+			set(level, x, Y + 1, 14, Blocks.PURPUR_PILLAR);
+			set(level, x, Y + 2, 14, Blocks.PURPUR_PILLAR);
+			set(level, x, Y + 3, 14, Blocks.SEA_LANTERN);
 		}
 	}
 
 	private static void stall(ServerLevel level) {
-		for (int x = 2; x <= 6; x++) {
-			for (int z = 8; z <= 11; z++) {
+		for (int x = 3; x <= 8; x++) {
+			for (int z = 11; z <= 15; z++) {
 				set(level, x, FLOOR, z, Blocks.SPRUCE_PLANKS);
 				for (int h = 0; h < 3; h++) {
-					set(level, x, Y + h, z, z == 11 ? Blocks.SPRUCE_PLANKS : Blocks.AIR);
+					set(level, x, Y + h, z, z == 15 ? Blocks.SPRUCE_PLANKS : Blocks.AIR);
 				}
 				set(level, x, Y + 3, z, x % 2 == 0 ? Blocks.RED_WOOL : Blocks.WHITE_WOOL);
 			}
 		}
-		for (int x : new int[] {2, 6}) {
+		for (int x : new int[] {3, 8}) {
 			for (int h = 0; h < 3; h++) {
-				set(level, x, Y + h, 8, Blocks.SPRUCE_FENCE);
+				set(level, x, Y + h, 11, Blocks.SPRUCE_FENCE);
 			}
 		}
-		set(level, 2, Y, 10, Blocks.BARREL);
-		set(level, 2, Y + 1, 10, Blocks.LANTERN);
-		set(level, 6, Y, 10, Blocks.BARREL);
-		set(level, 6, Y + 1, 10, Blocks.RAW_GOLD_BLOCK);
-		set(level, 3, Y + 1, 11, Blocks.GLOWSTONE);
-		set(level, 5, Y + 1, 11, Blocks.GLOWSTONE);
-		for (int x = 3; x <= 5; x++) {
-			set(level, x, Y, 8, ModContent.COUNTER);
+		set(level, 3, Y, 14, Blocks.BARREL);
+		set(level, 3, Y + 1, 14, Blocks.LANTERN);
+		set(level, 8, Y, 14, Blocks.ANVIL);
+		set(level, 8, Y, 13, Blocks.BLAST_FURNACE);
+		set(level, 8, Y + 1, 13, Blocks.RAW_GOLD_BLOCK);
+		set(level, 4, Y + 1, 15, Blocks.GLOWSTONE);
+		set(level, 7, Y + 1, 15, Blocks.GLOWSTONE);
+		for (int x = 4; x <= 6; x++) {
+			set(level, x, Y, 11, ModContent.COUNTER);
 		}
 		set(level, SHOPKEEPER.getX(), SHOPKEEPER.getY(), SHOPKEEPER.getZ(), ModContent.SHOPKEEPER);
 	}
 
-	/** Постаменты с образцами всех слоёв вдоль северного края. */
+	/** Постаменты с образцами всех руд вдоль северного края. */
 	private static void museum(ServerLevel level) {
-		int i = 0;
-		for (Layer layer : Layer.values()) {
-			int x = -10 + i * 3 - (i > 3 ? 1 : 0);
-			set(level, x, Y, -12, Blocks.POLISHED_ANDESITE);
-			set(level, x, Y + 1, -12, ModContent.ORES.get(layer));
-			i++;
+		for (Ore ore : Ore.values()) {
+			int x = -12 + ore.ordinal() * 2 + (ore.ordinal() >= 6 ? 2 : 0);
+			set(level, x, Y, -16, Blocks.POLISHED_ANDESITE);
+			set(level, x, Y + 1, -16, ModContent.ORES.get(ore));
 		}
 	}
 
 	private static void camp(ServerLevel level) {
-		set(level, 12, Y, 2, Blocks.CAMPFIRE);
-		set(level, 12, Y, 4, Blocks.STRIPPED_SPRUCE_LOG);
-		set(level, 14, Y, 2, Blocks.STRIPPED_SPRUCE_LOG);
-		set(level, -12, Y, 2, Blocks.CRAFTING_TABLE);
-		set(level, -12, Y, 3, Blocks.BARREL);
-		set(level, -13, Y, 3, Blocks.BARREL);
-		set(level, -12, Y + 1, 3, Blocks.LANTERN);
-		for (int[] tree : new int[][] {{-13, -8}, {13, -8}, {-11, 12}, {12, 11}}) {
+		set(level, 15, Y, 2, Blocks.CAMPFIRE);
+		set(level, 15, Y, 4, Blocks.STRIPPED_SPRUCE_LOG);
+		set(level, 17, Y, 2, Blocks.STRIPPED_SPRUCE_LOG);
+		set(level, -16, Y, 2, Blocks.CRAFTING_TABLE);
+		set(level, -16, Y, 3, Blocks.BARREL);
+		set(level, -17, Y, 3, Blocks.BARREL);
+		set(level, -16, Y + 1, 3, Blocks.LANTERN);
+		for (int[] tree : new int[][] {{-17, -11}, {17, -11}, {-15, 15}, {16, 14}}) {
 			BlockState leaves = Blocks.SPRUCE_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true);
 			for (int h = 2; h <= 6; h++) {
 				int r = h >= 5 ? 1 : 2;

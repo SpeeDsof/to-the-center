@@ -35,25 +35,30 @@ def spots(pixels, color, count, seed):
             pixels[y + dy][x + dx] = color + (255,)
     return pixels
 
-# слой: цвет породы, цвет руды, названия
-LAYERS = [
-    ("dirt", (134, 96, 67), (230, 180, 90), "Земля", "Dirt"),
-    ("clay", (158, 164, 176), (240, 240, 255), "Глина", "Clay"),
-    ("stone", (125, 125, 125), (220, 150, 110), "Камень", "Stone"),
-    ("granite", (149, 103, 86), (255, 215, 60), "Гранит", "Granite"),
-    ("slate", (72, 72, 80), (90, 225, 235), "Глубинный сланец", "Deep Slate"),
-    ("obsidian", (28, 18, 44), (190, 120, 255), "Обсидиан", "Obsidian"),
-    ("magma", (120, 40, 20), (255, 170, 30), "Магма", "Magma"),
-    ("core_crust", (90, 70, 30), (255, 250, 170), "Кора ядра", "Core Crust"),
+# зона: цвет породы, названия
+ZONES = [
+    ("soil", (134, 96, 67), "Грунт", "Soil"),
+    ("quarry", (128, 128, 132), "Каменоломня", "Quarry"),
+    ("crystal", (66, 90, 112), "Кристальные пещеры", "Crystal Caves"),
+    ("old_mine", (112, 88, 68), "Заброшенный рудник", "Old Mine"),
+    ("abyss", (44, 30, 62), "Бездна", "The Abyss"),
+    ("mantle", (112, 40, 26), "Мантия", "The Mantle"),
 ]
+ORES = [
+    ("coal", (52, 52, 60), "Уголь", "Coal"), ("copper", (224, 122, 69), "Медь", "Copper"),
+    ("iron", (216, 210, 200), "Железо", "Iron"), ("silver", (225, 240, 255), "Серебро", "Silver"),
+    ("quartz", (255, 214, 240), "Кварц", "Quartz"), ("sapphire", (61, 123, 255), "Сапфир", "Sapphire"),
+    ("gold", (255, 205, 60), "Золото", "Gold"), ("emerald", (46, 224, 122), "Изумруд", "Emerald"),
+    ("ruby", (255, 46, 85), "Рубин", "Ruby"), ("voidstone", (155, 77, 255), "Камень пустоты", "Voidstone"),
+    ("diamond", (124, 244, 240), "Алмаз", "Diamond"), ("sunstone", (255, 168, 31), "Солнечный камень", "Sunstone"),
+]
+# инструмент: цвет, названия, описание
 TOOLS = [
-    ("scoop", (170, 120, 70), "Совок", "Scoop"),
-    ("jackhammer", (200, 200, 60), "Отбойный молоток", "Jackhammer"),
-    ("pneumo_drill", (90, 160, 220), "Пневмобур", "Pneumatic Drill"),
-    ("sticky_bomb", (210, 60, 60), "Бомбы-липучки", "Sticky Bombs"),
-    ("plasma_cutter", (60, 235, 200), "Плазменный резак", "Plasma Cutter"),
-    ("black_hole", (130, 60, 200), "Мини-чёрная дыра", "Mini Black Hole"),
-    ("orbital_drill", (255, 140, 30), "Орбитальный бур", "Orbital Drill"),
+    ("pickaxe", (170, 120, 70), "Кирка старателя", "Prospector's Pick", "Один блок за удар", "One block per hit"),
+    ("hammer", (120, 140, 170), "Кувалда", "Sledgehammer", "Ломает 3×3", "Breaks 3×3"),
+    ("drill", (230, 180, 40), "Отбойный бур", "Power Drill", "3×3, вдвое быстрее", "3×3, twice as fast"),
+    ("diamond_drill", (80, 215, 235), "Алмазный бур", "Diamond Drill", "3×3 на 2 в глубину", "3×3, 2 deep"),
+    ("plasma_drill", (255, 90, 200), "Плазменный бур", "Plasma Drill", "3×3 на 3 в глубину", "3×3, 3 deep"),
 ]
 
 ru, en = {}, {}
@@ -82,9 +87,8 @@ def cells(seed, count, stretch=1.0):
     return out
 
 # число камней, вытянутость, цвет шва (None — просто тень)
-STYLE = {"dirt": (26, 1.0, None), "clay": (14, 2.6, None), "stone": (13, 1.3, None), "granite": (34, 1.0, None),
-         "slate": (16, 3.2, None), "obsidian": (9, 1.0, (130, 70, 220)), "magma": (11, 1.0, (255, 150, 30)),
-         "core_crust": (10, 1.0, (255, 215, 70))}
+STYLE = {"soil": (26, 1.0, None), "quarry": (13, 1.3, None), "crystal": (20, 1.0, (80, 190, 220)),
+         "old_mine": (14, 2.6, None), "abyss": (11, 1.6, (130, 70, 220)), "mantle": (11, 1.0, (255, 140, 30))}
 
 def texture(name, base, seed):
     count, stretch, seam = STYLE[name]
@@ -125,18 +129,22 @@ def gems(px, color, seed):
         px[(cy - size // 2) % 32][(cx - 1) % 32] = (255, 255, 255, 255)
     return px
 
-for i, (name, base, ore, r, e) in enumerate(LAYERS):
-    block(name, texture(name, base, i))
-    block(name + "_ore", gems(texture(name, base, i), ore, i + 100))
-    tr(f"layer.{NS}.{name}", r, e)
-    tr(f"block.{NS}.{name}", r, e)
-    tr(f"block.{NS}.{name}_ore", f"Руда: {r.lower()}", f"{e} Ore")
-block("reinforced_bedrock", spots(noise((45, 45, 50), 30, 50), (120, 20, 20), 5, 51))
-tr(f"block.{NS}.reinforced_bedrock", "Усиленный бедрок", "Reinforced Bedrock")
+for i, (name, base, r, e) in enumerate(ZONES):
+    block("rock_" + name, texture(name, base, i))
+    tr(f"zone.{NS}.{name}", r, e)
+    tr(f"block.{NS}.rock_{name}", "Порода: " + r.lower(), e + " Rock")
+for i, (name, color, r, e) in enumerate(ORES):
+    zone, base = ZONES[i // 2][0], ZONES[i // 2][1]
+    block(name + "_ore", gems(texture(zone, base, i // 2), color, i + 100))
+    tr(f"ore.{NS}.{name}", r, e)
+    tr(f"block.{NS}.{name}_ore", "Руда: " + r.lower(), e + " Ore")
+tr(f"zone.{NS}.core", "Ядро Земли", "The Core")
+block("seal_rock", spots(noise((45, 45, 55), 22, 50), (90, 210, 255), 4, 51))
+tr(f"block.{NS}.seal_rock", "Камень печати", "Seal Stone")
 tr(f"block.{NS}.earth_core", "Ядро Земли", "Earth Core")
 
 # колесо фортуны: секторы берутся из того же массива, что и на сервере
-economy = pathlib.Path("src/main/java/dev/digtothecenter/core/Economy.java").read_text(encoding="utf-8")
+economy = pathlib.Path("src/main/java/dev/digtothecenter/core/Wheel.java").read_text(encoding="utf-8")
 sectors = [int(v) for v in re.search(r"WHEEL = \{([^}]*)\}", economy).group(1).split(",")]
 
 def wheel_texture(size=128):
@@ -185,86 +193,7 @@ exec(pathlib.Path("tools/rpg_assets.py").read_text(encoding="utf-8"))
 exec(pathlib.Path("tools/tool_models.py").read_text(encoding="utf-8"))
 exec(pathlib.Path("tools/shop_models.py").read_text(encoding="utf-8"))
 
-for key, r, e in [
-    ("itemGroup.digtothecenter", "Dig To The Center", "Dig To The Center"),
-    ("hud.digtothecenter.surface", "Поверхность", "Surface"),
-    ("hud.digtothecenter.bag", "Рюкзак: %s/%s", "Backpack: %s/%s"),
-    ("hud.digtothecenter.depth", "Глубина: %s м", "Depth: %s m"),
-    ("entity.digtothecenter.shopkeeper", "§6§lСтаратель Гоша §7— скупка и лавка", "§6§lGus the Prospector §7— buy & sell"),
-    ("message.digtothecenter.gadget", "Этим не копают: нажмите правую кнопку", "Gadgets don't dig: use right click"),
-    ("message.digtothecenter.refilled", "Шахта восстановилась!", "The shaft has refilled!"),
-    ("shop.digtothecenter.tab.lift", "Лифт", "Lift"),
-    ("shop.digtothecenter.bottom", "Дно: барьер и ядро", "Bottom: barrier and core"),
-    ("shop.digtothecenter.not_reached", "ещё не дошли", "not reached"),
-    ("shop.digtothecenter.lift_locked", "Лифт туда пока не ходит", "The lift can't go there yet"),
-    ("shop.digtothecenter.hint", "Шахта восстанавливается, пока все наверху", "The shaft refills while everyone is up"),
-    ("wheel.digtothecenter.history", "Было", "Last"),
-    ("wheel.digtothecenter.chances", "Шансы", "Odds"),
-    ("hud.digtothecenter.combo", "Комбо %s  x%s", "Combo %s  x%s"),
-    ("hud.digtothecenter.rush", "ЗОЛОТАЯ ЛИХОРАДКА x2 — %s с", "GOLD RUSH x2 — %ss"),
-    ("message.digtothecenter.rush", "Золотая лихорадка! 30 секунд вся добыча стоит вдвое.", "Gold rush! All loot is worth double for 30 seconds."),
-    ("hud.digtothecenter.level", "Уровень %s", "Level %s"),
-    ("message.digtothecenter.need_tool", "Слишком твёрдо! Нужен инструмент: %s", "Too hard! You need: %s"),
-    ("shop.digtothecenter.tab.sell", "Продажа", "Sell"),
-    ("shop.digtothecenter.tab.upgrades", "Улучшения", "Upgrades"),
-    ("shop.digtothecenter.tab.tools", "Инструменты", "Tools"),
-    ("shop.digtothecenter.sell", "Продать за %s $", "Sell for $%s"),
-    ("shop.digtothecenter.raw", "Цена руды: %s $", "Ore value: $%s"),
-    ("shop.digtothecenter.multiplier", "Множитель дохода: x%s", "Income multiplier: x%s"),
-    ("shop.digtothecenter.total", "Итого: %s $", "Total: $%s"),
-    ("shop.digtothecenter.upgrade_name", "%s  %s/%s", "%s  %s/%s"),
-    ("shop.digtothecenter.locked", "нужно: %s %s", "needs: %s %s"),
-    ("upgrade.digtothecenter.power.desc", "Скорость копания: %s", "Mining speed: %s"),
-    ("upgrade.digtothecenter.backpack.desc", "Вместимость: %s", "Capacity: %s"),
-    ("upgrade.digtothecenter.income.desc", "Множитель дохода: %s", "Income multiplier: %s"),
-    ("upgrade.digtothecenter.speed.desc", "Скорость бега: %s", "Move speed: %s"),
-    ("upgrade.digtothecenter.luck.desc", "Шанс x5 за блок: %s", "x5 block chance: %s"),
-    ("tool.digtothecenter.scoop", "1 блок", "1 block"),
-    ("tool.digtothecenter.jackhammer", "3×3, камень", "3×3, stone"),
-    ("tool.digtothecenter.pneumo_drill", "3×3, гранит", "3×3, granite"),
-    ("tool.digtothecenter.sticky_bomb", "бросок: взрыв, сланец", "throw: blast, slate"),
-    ("tool.digtothecenter.plasma_cutter", "копает + луч, обсидиан", "digs + beam, obsidian"),
-    ("tool.digtothecenter.black_hole", "дыра, пробивает барьер", "void, breaks barrier"),
-    ("tool.digtothecenter.orbital_drill", "удар с орбиты, бьёт Ядро", "orbital strike, hurts Core"),
-    ("wheel.digtothecenter.title", "Колесо фортуны", "Wheel of Fortune"),
-    ("wheel.digtothecenter.all_in", "Всё", "All in"),
-    ("wheel.digtothecenter.spinning", "Крутится...", "Spinning..."),
-    ("wheel.digtothecenter.win", "Выигрыш x%s: %s $!", "You won x%s: $%s!"),
-    ("wheel.digtothecenter.lose", "Ставка %s $ сгорела", "You lost $%s"),
-    ("message.digtothecenter.no_mine", "Измерение шахты не найдено. Перезайдите в мир.", "Mine dimension not found. Rejoin the world."),
-    ("message.digtothecenter.no_return", "Точка возврата не сохранена", "No return point saved"),
-    ("message.digtothecenter.inventory_full", "Освободите слот для инструмента", "Free a slot for your tool"),
-    ("message.digtothecenter.too_far", "Подойдите к приёмщику наверху", "Go to the ore buyer on the surface"),
-    ("message.digtothecenter.converted", "+%s $", "+$%s"),
-    ("message.digtothecenter.bag_full", "Рюкзак полон! U — наверх, продать", "Backpack full! Press U to go sell"),
-    ("message.digtothecenter.victory", "%s пробил ядро Земли! Шахта пройдена!", "%s broke the Earth Core! The mine is complete!"),
-    ("shop.digtothecenter.title", "Приёмщик и магазин", "Ore Buyer & Shop"),
-    ("shop.digtothecenter.bet", "%s%%", "%s%%"),
-    ("shop.digtothecenter.sold", "Продано!", "Sold!"),
-    ("shop.digtothecenter.bought", "Куплено!", "Purchased!"),
-    ("shop.digtothecenter.nothing_to_sell", "Рюкзак пуст", "Backpack is empty"),
-    ("shop.digtothecenter.cannot_buy", "Нельзя купить: не хватает денег или условий", "Cannot buy this yet"),
-    ("shop.digtothecenter.small_bet", "Ставка должна быть не меньше %s $", "Minimum bet is $%s"),
-    ("shop.digtothecenter.wheel_result", "Ставка %s $, выпало x%s: получено %s $", "Bet $%s, rolled x%s: got $%s"),
-    ("upgrade.digtothecenter.power", "Сила", "Power"),
-    ("upgrade.digtothecenter.backpack", "Рюкзак", "Backpack"),
-    ("upgrade.digtothecenter.income", "Доход", "Income"),
-    ("upgrade.digtothecenter.speed", "Скорость", "Speed"),
-    ("upgrade.digtothecenter.luck", "Удача", "Luck"),
-    ("victory.digtothecenter.title", "ЯДРО ЗЕМЛИ ДОСТИГНУТО!", "YOU REACHED THE EARTH CORE!"),
-    ("victory.digtothecenter.earned", "Вы заработали: %s $", "You earned: $%s"),
-    ("victory.digtothecenter.blocks", "Добыто блоков: %s", "Blocks mined: %s"),
-    ("victory.digtothecenter.level", "Уровень шахтёра: %s", "Miner level: %s"),
-    ("victory.digtothecenter.continue", "Продолжить", "Continue"),
-    ("command.digtothecenter.stats", "%s: уровень %s, блоков %s, заработано %s $, инструмент тира %s", "%s: level %s, blocks %s, earned $%s, tool tier %s"),
-    ("command.digtothecenter.top", "Лидеры по заработку (игроки в сети):", "Top earners online:"),
-    ("command.digtothecenter.top_entry", "%s. %s — %s $ (уровень %s)", "%s. %s — $%s (level %s)"),
-    ("command.digtothecenter.reset", "Шахта будет построена заново", "The shaft will be rebuilt"),
-    ("key.digtothecenter.toggle_hud", "Показать/скрыть панель шахтёра", "Show/hide miner panel"),
-    ("key.digtothecenter.surface", "Подняться на поверхность шахты", "Go to mine surface"),
-    ("key.category.digtothecenter.main", "Dig To The Center", "Dig To The Center"),
-]:
-    tr(key, r, e)
+exec(pathlib.Path("tools/lang.py").read_text(encoding="utf-8"))
 
 write_json(ASSETS / "lang/ru_ru.json", ru)
 write_json(ASSETS / "lang/en_us.json", en)

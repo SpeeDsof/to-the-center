@@ -37,7 +37,7 @@ final class Toasts {
 			double shown = Math.min(1.0, Math.min(age / 250.0, (LIFE - age) / 250.0));
 			int w = Math.max(130, Math.max(font.width(e.title), font.width(e.text)) + 18);
 			int x = g.guiWidth() - (int) ((w + 6) * shown);
-			int y = g.guiHeight() - 78 - i * 32;
+			int y = g.guiHeight() - 70 - i * 32;
 			Ui.panel(g, x, y, w, 28, e.color);
 			g.fill(x + 3, y + 3, x + 6, y + 25, e.color);
 			g.drawString(font, e.title, x + 11, y + 5, e.color, true);

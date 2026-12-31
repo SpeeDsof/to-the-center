@@ -1,158 +1,138 @@
 package dev.digtothecenter.game;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
 import dev.digtothecenter.DigToTheCenter;
 import dev.digtothecenter.content.ModContent;
-import dev.digtothecenter.core.Find;
-import dev.digtothecenter.core.Layer;
 import dev.digtothecenter.core.Shaft;
+import dev.digtothecenter.core.Worldgen;
+import dev.digtothecenter.core.Zone;
 import dev.digtothecenter.data.ModData;
 import dev.digtothecenter.data.TeamData;
 
-/** Строит шахту по несколько рядов за тик, чтобы сервер не зависал. */
+/** Строит шахту по несколько рядов за тик, чтобы сервер не зависал. Выкопанное не восстанавливается. */
 public final class ShaftGenerator {
-	private static final int ROWS_PER_TICK = 3;
-	/** Облицовка стен своя у каждого слоя, чтобы спуск ощущался. */
-	private static final Block[] WALLS = {Blocks.PACKED_MUD, Blocks.TERRACOTTA, Blocks.STONE_BRICKS, Blocks.POLISHED_GRANITE,
-			Blocks.DEEPSLATE_BRICKS, Blocks.OBSIDIAN, Blocks.NETHER_BRICKS, Blocks.GILDED_BLACKSTONE};
+	private static final int ROWS_PER_TICK = 4;
+	/** Облицовка стен своя у каждой зоны, чтобы спуск ощущался. */
+	private static final Block[] WALLS = {Blocks.PACKED_MUD, Blocks.STONE_BRICKS, Blocks.CALCITE,
+			Blocks.STRIPPED_SPRUCE_WOOD, Blocks.DEEPSLATE_TILES, Blocks.RED_NETHER_BRICKS};
+	private static final Block[] TRIM = {Blocks.STRIPPED_SPRUCE_WOOD, Blocks.POLISHED_ANDESITE, Blocks.AMETHYST_BLOCK,
+			Blocks.DARK_OAK_LOG, Blocks.CRYING_OBSIDIAN, Blocks.GILDED_BLACKSTONE};
+
+	private static final Worldgen.Layout[] LAYOUTS = new Worldgen.Layout[6];
+	private static long layoutSeed;
 
 	private ShaftGenerator() {
 	}
 
-	/** Лагерь строится сразу, чтобы игроку было куда встать. */
-	static void start(MinecraftServer server, ServerLevel mine, int era) {
+	static Worldgen.Layout layout(long seed, int zone) {
+		if (seed != layoutSeed) {
+			layoutSeed = seed;
+			java.util.Arrays.fill(LAYOUTS, null);
+		}
+		if (LAYOUTS[zone] == null) {
+			LAYOUTS[zone] = Worldgen.zone(seed, zone);
+		}
+		return LAYOUTS[zone];
+	}
+
+	/** Новое прохождение: лагерь строится сразу, чтобы игроку было куда встать. */
+	static void start(MinecraftServer server, ServerLevel mine) {
 		Boss.reset();
-		refillRow = -1;
+		Trials.reset();
 		Decor.build(mine);
-		ModData.setTeam(server, ModData.team(server).rebuilt(era));
-	}
-
-	private static int refillRow = -1;
-	private static int refillCount;
-	private static int wait;
-
-	/** Пока все наверху, выработанные блоки восстанавливаются. Кто-то спустился — пауза. */
-	private static void refill(ServerLevel mine) {
-		boolean safe = !mine.players().isEmpty() && mine.players().stream().allMatch(p -> p.getY() >= Shaft.SURFACE_Y + 1);
-		if (!safe) {
-			return;
-		}
-		if (refillRow < 0) {
-			if (++wait < 200) {
-				return;
-			}
-			wait = 0;
-			refillRow = 0;
-			refillCount = 0;
-		}
-		int wall = Shaft.RADIUS;
-		RandomSource random = mine.getRandom();
-		for (int end = Math.min(Shaft.MINE_ROWS, refillRow + 6); refillRow < end; refillRow++) {
-			for (int x = -wall; x <= wall; x++) {
-				for (int z = -wall; z <= wall; z++) {
-					BlockPos pos = new BlockPos(x, Shaft.SURFACE_Y - refillRow, z);
-					if (mine.getBlockState(pos).isAir()) {
-						mine.setBlock(pos, rock(random, refillRow), Block.UPDATE_CLIENTS);
-						refillCount++;
-					}
-				}
-			}
-		}
-		if (refillRow >= Shaft.MINE_ROWS) {
-			refillRow = -1;
-			if (refillCount > 400) {
-				mine.players().forEach(p -> p.displayClientMessage(Component.translatable("message.digtothecenter.refilled"), false));
-			}
-		}
-	}
-
-	private static BlockState rock(RandomSource random, int row) {
-		Find find = Find.roll(random.nextDouble(), row);
-		if (find != null) {
-			return ModContent.FINDS.get(find).defaultBlockState();
-		}
-		return (random.nextFloat() < 0.04F ? ModContent.ORES : ModContent.BLOCKS).get(Layer.atRow(row)).defaultBlockState();
+		ModData.setTeam(server, ModData.team(server).restarted(mine.getRandom().nextLong()));
 	}
 
 	static void tick(MinecraftServer server) {
 		TeamData team = ModData.team(server);
 		ServerLevel mine = server.getLevel(DigToTheCenter.MINE);
-		if (mine == null || team.needsBuild()) {
-			return;
-		}
-		if (team.nextRow() > Shaft.FLOOR_ROW) {
-			refill(mine);
+		if (mine == null || team.needsBuild() || team.nextRow() > Shaft.FLOOR_ROW) {
 			return;
 		}
 		int end = Math.min(Shaft.FLOOR_ROW + 1, team.nextRow() + ROWS_PER_TICK);
 		for (int row = team.nextRow(); row < end; row++) {
-			buildRow(mine, row);
+			buildRow(mine, team.seed(), row);
 		}
 		ModData.setTeam(server, team.withNextRow(end));
 	}
 
-	private static void buildRow(ServerLevel mine, int row) {
-		int y = Shaft.SURFACE_Y - row;
-		boolean arena = row >= Shaft.CHAMBER_ROW;
-		int radius = arena ? Shaft.ARENA_RADIUS : Shaft.RADIUS;
-		int wall = radius + 1;
-		// Последний ряд барьера заодно служит потолком широкой арены.
-		int outer = row >= Shaft.CHAMBER_ROW - 1 ? Shaft.ARENA_RADIUS + 1 : wall;
-		RandomSource random = mine.getRandom();
+	private static void buildRow(ServerLevel mine, long seed, int row) {
+		int y = Shaft.yOf(row);
+		int zone = Shaft.zoneOf(row);
+		int local = row - zone * Shaft.ZONE_HEIGHT;
+		boolean arena = row >= Shaft.ARENA_TOP;
+		int wall = (arena ? Shaft.ARENA_RADIUS : Shaft.RADIUS) + 1;
+		// Последний ряд печати заодно служит потолком широкой арены.
+		int outer = row >= Shaft.ARENA_TOP - 1 ? Shaft.ARENA_RADIUS + 1 : wall;
 		for (int x = -outer; x <= outer; x++) {
 			for (int z = -outer; z <= outer; z++) {
 				int ring = Math.max(Math.abs(x), Math.abs(z));
 				BlockState state;
 				if (row == Shaft.FLOOR_ROW) {
-					state = floor(x, z);
+					state = arenaFloor(x, z);
 				} else if (ring > wall) {
 					state = Blocks.BEDROCK.defaultBlockState();
 				} else if (ring == wall) {
-					state = wall(row, x, z, wall);
-				} else if (row < Shaft.MINE_ROWS) {
-					state = rock(random, row);
-				} else if (!arena) {
-					state = ModContent.BARRIER.defaultBlockState();
-				} else {
+					state = wall(zone, local, x, z, wall);
+				} else if (arena) {
 					state = Blocks.AIR.defaultBlockState();
+				} else if (local < Shaft.ZONE_MINE) {
+					state = cell(layout(seed, zone).at(local, x, z), Zone.byIndex(zone));
+				} else if (local < Shaft.ZONE_MINE + Shaft.ZONE_HALL) {
+					boolean altar = row == Shaft.altarRow(zone) && x == 0 && z == 0;
+					state = (altar ? ModContent.ALTAR : Blocks.AIR).defaultBlockState();
+				} else {
+					state = ModContent.SEAL.defaultBlockState();
 				}
 				mine.setBlock(new BlockPos(x, y, z), state, Block.UPDATE_CLIENTS);
 			}
 		}
 	}
 
-	private static BlockState wall(int row, int x, int z, int wall) {
+	private static BlockState cell(Worldgen.Cell cell, Zone zone) {
+		Block block = switch (cell) {
+			case ROCK -> ModContent.ROCKS.get(zone);
+			case COMMON -> ModContent.ORES.get(zone.common());
+			case RARE -> ModContent.ORES.get(zone.rare());
+			case AIR -> Blocks.AIR;
+			case SHARD -> ModContent.SHARD;
+			case RELIC -> ModContent.RELIC;
+			case CHEST -> ModContent.CHEST;
+			case TNT -> ModContent.TNT;
+			case HAZARD -> ModContent.HAZARDS.getOrDefault(zone.hazard, ModContent.ROCKS.get(zone));
+			case GLOW -> ModContent.GLOW;
+		};
+		return block.defaultBlockState();
+	}
+
+	private static BlockState wall(int zone, int local, int x, int z, int wall) {
 		boolean middle = x == 0 || z == 0;
 		boolean corner = Math.abs(x) == wall && Math.abs(z) == wall;
-		if (row >= Shaft.CHAMBER_ROW) {
-			boolean lamp = (row - Shaft.CHAMBER_ROW) % 3 == 1 && (middle || corner);
+		if (zone >= 6) {
+			boolean lamp = local % 3 == 1 && (middle || corner);
 			return (lamp ? Blocks.SHROOMLIGHT : corner || middle ? Blocks.CRYING_OBSIDIAN : Blocks.POLISHED_BLACKSTONE_BRICKS)
 					.defaultBlockState();
 		}
-		if (row % 6 == 3 && middle) {
+		boolean hall = local >= Shaft.ZONE_MINE;
+		// В залах светло: видно алтарь и врагов.
+		if (local % 6 == 3 && (middle || hall && (Math.abs(x) == 4 || Math.abs(z) == 4))) {
 			return Blocks.SHROOMLIGHT.defaultBlockState();
 		}
-		int layer = Layer.atRow(row).ordinal();
-		if (corner || row % 10 == 0) {
-			return (layer < 4 ? Blocks.STRIPPED_SPRUCE_WOOD : Blocks.POLISHED_BLACKSTONE).defaultBlockState();
-		}
-		return WALLS[layer].defaultBlockState();
+		return (corner || local % 9 == 0 || local == Shaft.ZONE_MINE ? TRIM[zone] : WALLS[zone]).defaultBlockState();
 	}
 
 	/** Круги на полу арены помогают оценивать расстояние во время боя. */
-	private static BlockState floor(int x, int z) {
-		int ring = (int) Math.round(Math.hypot(x, z));
+	private static BlockState arenaFloor(int x, int z) {
 		if (Math.max(Math.abs(x), Math.abs(z)) > Shaft.ARENA_RADIUS) {
 			return Blocks.BEDROCK.defaultBlockState();
 		}
+		int ring = (int) Math.round(Math.hypot(x, z));
 		Block block = ring % 4 == 2 ? Blocks.GILDED_BLACKSTONE : ring == 0 ? Blocks.SHROOMLIGHT : Blocks.POLISHED_BLACKSTONE;
 		return block.defaultBlockState();
 	}

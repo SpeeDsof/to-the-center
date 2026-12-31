@@ -17,7 +17,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.BossEvent;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.monster.MagmaCube;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
@@ -27,19 +27,18 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 
 import dev.digtothecenter.DigToTheCenter;
 import dev.digtothecenter.content.ModContent;
-import dev.digtothecenter.core.Artifact;
+import dev.digtothecenter.core.Ability;
 import dev.digtothecenter.core.BossFight;
 import dev.digtothecenter.core.PlayerData;
 import dev.digtothecenter.core.Shaft;
-import dev.digtothecenter.core.ToolTier;
 import dev.digtothecenter.data.ModData;
 import dev.digtothecenter.data.TeamData;
 import dev.digtothecenter.net.Payloads;
 
 /** Бой с Ядром Земли на дне шахты. */
 public final class Boss {
-	private static final int FLOOR_Y = Shaft.SURFACE_Y - Shaft.FLOOR_ROW;
-	private static final BlockPos CORE = new BlockPos(0, Shaft.SURFACE_Y - Shaft.CORE_ROW, 0);
+	private static final int FLOOR_Y = Shaft.yOf(Shaft.FLOOR_ROW);
+	private static final BlockPos CORE = new BlockPos(0, Shaft.yOf(Shaft.CORE_ROW), 0);
 	private static final int[][] PYLONS = {{-6, -6}, {-6, 6}, {6, -6}, {6, 6}};
 	private static final AABB ARENA = new AABB(-11, FLOOR_Y, -11, 12, FLOOR_Y + 11, 12);
 
@@ -52,10 +51,8 @@ public final class Boss {
 	private Boss() {
 	}
 
-	/** Достаёт ли способность, применённая в эту точку, до Ядра. */
-	static boolean inReach(BlockPos target) {
-		return fight != null && target.getY() < Shaft.SURFACE_Y - Shaft.CHAMBER_ROW + 1
-				&& target.distSqr(CORE) <= 6 * 6;
+	static boolean touches(AABB box) {
+		return fight != null && box.intersects(new AABB(CORE));
 	}
 
 	static void reset() {
@@ -74,22 +71,22 @@ public final class Boss {
 		}
 		TeamData team = ModData.team(server);
 		ServerLevel level = server.getLevel(DigToTheCenter.MINE);
-		if (level == null || team.completed() || team.needsBuild() || team.nextRow() <= Shaft.FLOOR_ROW) {
+		if (level == null || team.coreDead() || team.needsBuild() || team.nextRow() <= Shaft.FLOOR_ROW) {
 			reset();
 			return;
 		}
 		List<ServerPlayer> players = level.players().stream()
-				.filter(p -> !p.isSpectator() && Shaft.depthOf(p.getY()) > Shaft.CHAMBER_ROW).toList();
+				.filter(p -> !p.isSpectator() && Shaft.depthOf(p.getY()) > Shaft.ARENA_TOP).toList();
 		if (players.isEmpty()) {
 			if (fight != null && ++empty > 200) {
-				level.getEntitiesOfClass(MagmaCube.class, ARENA).forEach(MagmaCube::discard);
+				level.getEntitiesOfClass(Mob.class, ARENA).forEach(Mob::discard);
 				reset();
 			}
 			return;
 		}
 		empty = 0;
 		if (fight == null) {
-			start(level, players, team.era());
+			start(level, players);
 		}
 		for (ServerPlayer player : List.copyOf(bar.getPlayers())) {
 			if (!players.contains(player)) {
@@ -115,8 +112,8 @@ public final class Boss {
 		}
 	}
 
-	private static void start(ServerLevel level, List<ServerPlayer> players, int era) {
-		fight = new BossFight(players.size(), era);
+	private static void start(ServerLevel level, List<ServerPlayer> players) {
+		fight = new BossFight(players.size());
 		age = 0;
 		bar = new ServerBossEvent(Component.translatable("boss.digtothecenter.shield", 1),
 				BossEvent.BossBarColor.YELLOW, BossEvent.BossBarOverlay.NOTCHED_6);
@@ -154,14 +151,13 @@ public final class Boss {
 		Vec3 core = Vec3.atCenterOf(CORE);
 		for (int i = 0; i < 12; i++) {
 			double angle = i * Math.PI / 6 + age * 0.08;
-			puff(level, ParticleTypes.END_ROD, core.add(Math.cos(angle) * 1.6, Math.sin(age * 0.1 + i) * 0.6, Math.sin(angle) * 1.6), 1, 0);
+			Effects.puff(level, ParticleTypes.END_ROD, core.add(Math.cos(angle) * 1.6, Math.sin(age * 0.1 + i) * 0.6, Math.sin(angle) * 1.6), 1, 0, 0);
 		}
-		// Лучи от уцелевших пилонов к Ядру.
 		for (int[] p : PYLONS) {
 			BlockPos top = new BlockPos(p[0], FLOOR_Y + 3, p[1]);
 			if (level.getBlockState(top).is(ModContent.PYLON)) {
 				for (int i = 1; i < 8; i++) {
-					puff(level, ParticleTypes.ELECTRIC_SPARK, Vec3.atCenterOf(top).lerp(core, i / 8.0), 1, 0);
+					Effects.puff(level, ParticleTypes.ELECTRIC_SPARK, Vec3.atCenterOf(top).lerp(core, i / 8.0), 1, 0, 0);
 				}
 			}
 		}
@@ -179,13 +175,13 @@ public final class Boss {
 			for (int i = 0; i < fight.phase() * 2; i++) {
 				meteor(level, new Vec3(random.nextInt(15) - 7, FLOOR_Y + 1, random.nextInt(15) - 7));
 			}
-		} else if (level.getEntitiesOfClass(MagmaCube.class, ARENA).size() < 3) {
+		} else if (level.getEntitiesOfClass(Mob.class, ARENA).size() < 3) {
 			for (int i = 0; i < 2; i++) {
-				MagmaCube cube = EntityType.MAGMA_CUBE.create(level, EntitySpawnReason.COMMAND);
-				if (cube != null) {
-					cube.setSize(2, true);
-					cube.setPos(random.nextInt(9) - 4 + 0.5, FLOOR_Y + 3, random.nextInt(9) - 4 + 0.5);
-					level.addFreshEntity(cube);
+				Mob mob = EntityType.MAGMA_CUBE.create(level, EntitySpawnReason.COMMAND);
+				if (mob != null) {
+					mob.setPos(random.nextInt(9) - 4 + 0.5, FLOOR_Y + 3, random.nextInt(9) - 4 + 0.5);
+					mob.finalizeSpawn(level, level.getCurrentDifficultyAt(mob.blockPosition()), EntitySpawnReason.COMMAND, null);
+					level.addFreshEntity(mob);
 				}
 			}
 			sound(level, SoundEvents.MAGMA_CUBE_SQUISH, 0.6F);
@@ -208,7 +204,7 @@ public final class Boss {
 			for (ServerPlayer player : level.players()) {
 				double distance = Math.hypot(player.getX() - 0.5, player.getZ() - 0.5);
 				if (player.getY() < FLOOR_Y + 1.4 && Math.abs(distance - radius) < 0.35) {
-					player.hurtServer(level, level.damageSources().magic(), (float) (5 * ModData.get(player).damageFactor()));
+					MineActions.hurt(player, 5);
 				}
 			}
 		}, () -> {
@@ -219,7 +215,7 @@ public final class Boss {
 		int points = (int) (radius * 9) + 8;
 		for (int i = 0; i < points; i++) {
 			double angle = i * Math.PI * 2 / points;
-			puff(level, type, new Vec3(0.5 + Math.cos(angle) * radius, FLOOR_Y + 1.15, 0.5 + Math.sin(angle) * radius), 1, 0);
+			Effects.puff(level, type, new Vec3(0.5 + Math.cos(angle) * radius, FLOOR_Y + 1.15, 0.5 + Math.sin(angle) * radius), 1, 0, 0);
 		}
 	}
 
@@ -229,35 +225,34 @@ public final class Boss {
 		Effects.later(32, tick -> {
 			for (int i = 0; i < 8; i++) {
 				double angle = i * Math.PI / 4;
-				puff(level, ParticleTypes.FLAME, ground.add(Math.cos(angle) * 1.6, 0, Math.sin(angle) * 1.6), 1, 0);
+				Effects.puff(level, ParticleTypes.FLAME, ground.add(Math.cos(angle) * 1.6, 0, Math.sin(angle) * 1.6), 1, 0, 0);
 			}
-			puff(level, ParticleTypes.LAVA, ground.add(0, 7 - tick * 0.22, 0), 2, 0.1);
+			Effects.puff(level, ParticleTypes.LAVA, ground.add(0, 7 - tick * 0.22, 0), 2, 0.1, 0);
 		}, () -> {
 			if (fight != current) {
 				return;
 			}
-			puff(level, ParticleTypes.EXPLOSION, ground, 3, 0.5);
+			Effects.puff(level, ParticleTypes.EXPLOSION, ground, 3, 0.5, 0);
 			level.playSound(null, BlockPos.containing(ground), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.HOSTILE, 0.6F, 1.3F);
 			for (ServerPlayer player : level.players()) {
 				if (player.position().distanceToSqr(ground) < 3.2) {
-					player.hurtServer(level, level.damageSources().magic(), (float) (6 * ModData.get(player).damageFactor()));
+					MineActions.hurt(player, 6);
 				}
 			}
 		});
 	}
 
-	/** Удар копалкой по блоку Ядра или взрыв способности рядом с ним. */
-	static void hit(ServerPlayer player, ToolTier tier, boolean ability) {
+	/** Удар инструментом по блоку Ядра (ability == null) или способностью рядом. */
+	static void hit(ServerPlayer player, Ability ability) {
 		if (fight == null) {
 			return;
 		}
 		ServerLevel level = player.level();
-		PlayerData data = ModData.get(player);
-		BossFight.Result result = fight.damage(BossFight.damageOf(tier, data, ability));
+		BossFight.Result result = fight.damage(BossFight.damageOf(ModData.get(player), ability));
 		switch (result) {
 			case BLOCKED -> player.displayClientMessage(Component.translatable("message.digtothecenter.shielded"), true);
 			case HIT -> {
-				puff(level, ParticleTypes.CRIT, Vec3.atCenterOf(CORE), 15, 0.6);
+				Effects.puff(level, ParticleTypes.CRIT, Vec3.atCenterOf(CORE), 15, 0.6, 0.1);
 				level.playSound(null, CORE, SoundEvents.AMETHYST_BLOCK_HIT, SoundSource.HOSTILE, 1.5F, 0.7F);
 			}
 			case SHIELD_UP -> {
@@ -271,34 +266,27 @@ public final class Boss {
 
 	private static void die(ServerLevel level, ServerPlayer finisher) {
 		MinecraftServer server = level.getServer();
-		TeamData team = ModData.team(server);
 		level.setBlock(CORE, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
-		level.getEntitiesOfClass(MagmaCube.class, ARENA).forEach(MagmaCube::discard);
-		puff(level, ParticleTypes.EXPLOSION_EMITTER, Vec3.atCenterOf(CORE), 8, 3.0);
-		puff(level, ParticleTypes.TOTEM_OF_UNDYING, Vec3.atCenterOf(CORE), 300, 4.0);
+		level.getEntitiesOfClass(Mob.class, ARENA).forEach(Mob::discard);
+		Effects.puff(level, ParticleTypes.EXPLOSION_EMITTER, Vec3.atCenterOf(CORE), 8, 3.0, 0);
+		Effects.puff(level, ParticleTypes.TOTEM_OF_UNDYING, Vec3.atCenterOf(CORE), 300, 4.0, 0.3);
 		sound(level, SoundEvents.GENERIC_EXPLODE.value(), 0.5F);
 		reset();
-		ModData.setTeam(server, team.withCompleted().withDeepest(Shaft.CHAMBER_ROW));
+		TeamData team = ModData.team(server).withCoreDead();
+		ModData.setTeam(server, team);
 		server.getPlayerList().broadcastSystemMessage(
 				Component.translatable("message.digtothecenter.victory", finisher.getScoreboardName()), false);
 		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-			if (Travel.inMine(player)) {
-				Progression.grantArtifact(player, Artifact.EARTH_HEART);
-			}
 			PlayerData data = ModData.get(player);
-			ServerPlayNetworking.send(player, new Payloads.Victory(data.earned(), data.blocksMined(), data.level()));
+			ServerPlayNetworking.send(player, new Payloads.Victory(data.earned(), data.blocks(), team.playSeconds(),
+					Long.bitCount(data.relics())));
 		}
 	}
 
 	private static void say(List<ServerPlayer> players, String id, int color) {
 		for (ServerPlayer player : players) {
-			Progression.toast(player, Component.translatable("event.digtothecenter." + id),
-					Component.translatable("event.digtothecenter." + id + ".desc"), color);
+			Notify.event(player, id, color);
 		}
-	}
-
-	private static void puff(ServerLevel level, ParticleOptions type, Vec3 at, int count, double spread) {
-		level.sendParticles(type, at.x, at.y, at.z, count, spread, spread, spread, 0.02);
 	}
 
 	private static void sound(ServerLevel level, SoundEvent sound, float pitch) {
