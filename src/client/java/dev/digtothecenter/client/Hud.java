@@ -16,6 +16,8 @@ import dev.digtothecenter.DigToTheCenter;
 import dev.digtothecenter.content.ModContent;
 import dev.digtothecenter.core.Ability;
 import dev.digtothecenter.core.Format;
+import dev.digtothecenter.core.Offering;
+import dev.digtothecenter.core.Ore;
 import dev.digtothecenter.core.PlayerData;
 import dev.digtothecenter.core.Shaft;
 import dev.digtothecenter.core.Zone;
@@ -97,16 +99,24 @@ final class Hud {
 		} else if (view.opened() >= 6) {
 			text = Component.translatable("hud.digtothecenter.goal.core");
 			color = 0xFFFF7A30;
-		} else if (view.shards() >= 3) {
+		} else if (view.shards() >= 3 && view.offeredCommon() >= Offering.COMMON && view.offeredRare() >= Offering.RARE) {
 			text = Component.translatable("hud.digtothecenter.goal.altar");
 			color = Ui.GOLD;
 		} else {
 			text = Component.translatable("hud.digtothecenter.goal.shards", view.shards());
 			radar = view.radarDistance() >= 0;
 		}
-		int h = radar ? 36 : 18;
+		// Плата алтарю показывается, пока печать не открыта.
+		boolean offering = !view.coreDead() && view.opened() < 6;
+		int h = 18 + (radar ? 18 : 0) + (offering ? 22 : 0);
 		Ui.panel(g, 4, y, W, h, color);
 		g.drawString(font, text, 10, y + 5, color, true);
+		if (offering) {
+			Zone zone = Zone.byIndex(view.opened());
+			int line = y + h - 23;
+			offer(g, font, zone.common(), view.offeredCommon(), Offering.COMMON, line);
+			offer(g, font, zone.rare(), view.offeredRare(), Offering.RARE, line + 11);
+		}
 		if (radar) {
 			arrow(g, 17, y + 26, view.radarAngle(), color);
 			String side = view.radarDy() < -1 ? " ▼" + -view.radarDy() : view.radarDy() > 1 ? " ▲" + view.radarDy() : "";
@@ -114,6 +124,14 @@ final class Hud {
 					Ui.WHITE, true);
 		}
 		return y + h + 3;
+	}
+
+	private static void offer(GuiGraphics g, Font font, Ore ore, int have, int need, int y) {
+		int color = have >= need ? Ui.GREEN : Ui.WHITE;
+		g.fill(10, y + 2, 15, y + 7, ore.color);
+		g.drawString(font, Component.translatable("ore.digtothecenter." + ore.id), 19, y, color, true);
+		String count = have + "/" + need;
+		g.drawString(font, count, W - 2 - font.width(count), y, color, true);
 	}
 
 	/** Стрелка: 0 градусов — прямо по взгляду. */

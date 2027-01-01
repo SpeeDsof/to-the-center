@@ -60,7 +60,9 @@ public final class ModData {
 			Codec.INT.fieldOf("cd0").forGetter(HudView::cd0),
 			Codec.INT.fieldOf("cd1").forGetter(HudView::cd1),
 			Codec.INT.fieldOf("cd2").forGetter(HudView::cd2),
-			Codec.BOOL.fieldOf("core_dead").forGetter(HudView::coreDead)
+			Codec.BOOL.fieldOf("core_dead").forGetter(HudView::coreDead),
+			Codec.INT.fieldOf("offered_common").forGetter(HudView::offeredCommon),
+			Codec.INT.fieldOf("offered_rare").forGetter(HudView::offeredRare)
 	).apply(i, HudView::new));
 
 	public static final AttachmentType<PlayerData> PLAYER = AttachmentRegistry.create(

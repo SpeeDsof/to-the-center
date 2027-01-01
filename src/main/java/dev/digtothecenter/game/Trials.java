@@ -25,6 +25,8 @@ import net.minecraft.world.phys.Vec3;
 
 import dev.digtothecenter.DigToTheCenter;
 import dev.digtothecenter.content.ModContent;
+import dev.digtothecenter.core.Offering;
+import dev.digtothecenter.core.PlayerData;
 import dev.digtothecenter.core.Shaft;
 import dev.digtothecenter.core.Zone;
 import dev.digtothecenter.data.ModData;
@@ -85,6 +87,16 @@ public final class Trials {
 			player.displayClientMessage(Component.translatable("message.digtothecenter.need_shards", 3 - team.shards()), true);
 			return;
 		}
+		Zone sealed = Zone.byIndex(here);
+		List<PlayerData> wallet = wallet(server);
+		if (!Offering.ready(wallet, sealed)) {
+			player.displayClientMessage(Component.translatable("message.digtothecenter.need_offering",
+					Offering.total(wallet, sealed.common()), Offering.COMMON,
+					Component.translatable("ore.digtothecenter." + sealed.common().id),
+					Offering.total(wallet, sealed.rare()), Offering.RARE,
+					Component.translatable("ore.digtothecenter." + sealed.rare().id)), true);
+			return;
+		}
 		owner = server;
 		zone = here;
 		wave = -1;
@@ -97,6 +109,10 @@ public final class Trials {
 			Notify.event(other, "trial", 0xFFFF7A30);
 		}
 		Effects.sound(player.level(), altar, SoundEvents.END_PORTAL_SPAWN, 0.6F, 1.4F);
+	}
+
+	private static List<PlayerData> wallet(MinecraftServer server) {
+		return server.getPlayerList().getPlayers().stream().map(ModData::get).toList();
 	}
 
 	static void reset() {
@@ -220,6 +236,12 @@ public final class Trials {
 		Effects.puff(level, ParticleTypes.EXPLOSION_EMITTER, at, 3, 1.5, 0);
 		Effects.puff(level, ParticleTypes.TOTEM_OF_UNDYING, at, 150, 2.0, 0.4);
 		ModData.setTeam(server, ModData.team(server).withOpened(done + 1));
+		// Плата берётся только после победы: проигранное испытание ничего не стоит.
+		List<ServerPlayer> all = server.getPlayerList().getPlayers();
+		List<PlayerData> paid = Offering.pay(wallet(server), Zone.byIndex(done));
+		for (int i = 0; i < all.size(); i++) {
+			ModData.set(all.get(i), paid.get(i));
+		}
 		long money = Zone.byIndex(done).rockValue * 400L;
 		for (ServerPlayer player : players) {
 			ModData.set(player, ModData.get(player).addPick(new java.util.Random()).addEarned(money));

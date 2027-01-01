@@ -5,6 +5,7 @@ import dev.digtothecenter.core.Cost;
 import dev.digtothecenter.core.Forge;
 import dev.digtothecenter.core.Format;
 import dev.digtothecenter.core.Gear;
+import dev.digtothecenter.core.Offering;
 import dev.digtothecenter.core.Ore;
 import dev.digtothecenter.core.PlayerData;
 import dev.digtothecenter.core.Relic;
@@ -30,6 +31,21 @@ public class CoreTest {
 		economy();
 		relics();
 		boss();
+		// плата алтарю: общая на команду, без руды печать не открыть
+		for (Zone zone : Zone.values()) {
+			var a = PlayerData.NEW.collect(zone.common(), 60).deposit().collect(zone.rare(), 10);
+			var b = PlayerData.NEW.collect(zone.rare(), 25);
+			check(!Offering.ready(java.util.List.of(a), zone), "одному не хватает");
+			check(Offering.ready(java.util.List.of(a, b), zone), "вдвоём хватает");
+			var paid = Offering.pay(java.util.List.of(a, b), zone);
+			check(paid.get(0).total(zone.common()) == 0 && paid.get(0).total(zone.rare()) == 0, "первый отдал всё");
+			check(paid.get(1).total(zone.rare()) == 5, "второй доплатил остаток");
+		}
+		// запас для печати не продаётся
+		var held = PlayerData.NEW.collect(Ore.COAL, 60).deposit().collect(Ore.COAL, 10);
+		var kept = Forge.sellAll(held, 0, 0);
+		check(kept.ok() && kept.data().total(Ore.COAL) == Offering.COMMON, "запас остался");
+		check(Forge.sellAll(held, 0, 1).data().total(Ore.COAL) == 0, "после печати продаётся всё");
 		System.out.println("OK, checks: " + checks);
 	}
 
@@ -74,9 +90,9 @@ public class CoreTest {
 		check(d.stash(Ore.COAL) == 40 && d.bag(Ore.COAL) == 10 && d.total(Ore.COAL) == 50, "склад");
 		check(d.spend(Ore.COAL, 30).total(Ore.COAL) == 20 && d.spend(Ore.COAL, 30).bag(Ore.COAL) == 0, "трата из рюкзака и склада");
 		check(d.loseHalfBag().bag(Ore.COAL) == 5 && d.loseHalfBag().stash(Ore.COAL) == 40, "смерть не трогает склад");
-		Forge.Result sold = Forge.sell(d, 10, Ore.COAL);
+		Forge.Result sold = Forge.sell(d, 10, Ore.COAL, 6);
 		check(sold.ok() && sold.balance() == 210 && sold.data().total(Ore.COAL) == 0, "продажа");
-		check(!Forge.sellAll(sold.data(), 0).ok(), "продавать нечего");
+		check(!Forge.sellAll(sold.data(), 0, 6).ok(), "продавать нечего");
 		check(!Forge.buyAbility(d, 0, Ability.DYNAMITE).ok(), "нет монет");
 		Forge.Result dynamite = Forge.buyAbility(d, 200, Ability.DYNAMITE);
 		check(dynamite.ok() && dynamite.balance() == 50 && dynamite.data().total(Ore.COAL) == 35

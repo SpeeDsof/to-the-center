@@ -54,8 +54,11 @@ public final class Actions {
 		var data = ModData.get(player);
 		long balance = ModData.balance(player);
 		switch (action) {
-			case "sell" -> apply(player, arg >= 0 && arg < Ore.values().length
-					? Forge.sell(data, balance, Ore.values()[arg]) : Forge.sellAll(data, balance), "sold");
+			case "sell" -> {
+				int opened = ModData.team(player.level().getServer()).opened();
+				apply(player, arg >= 0 && arg < Ore.values().length ? Forge.sell(data, balance, Ore.values()[arg], opened)
+						: Forge.sellAll(data, balance, opened), "sold");
+			}
 			case "tool" -> {
 				apply(player, Forge.buyTool(data, balance), "bought");
 				Travel.giveTool(player);

@@ -1,6 +1,7 @@
 import dev.digtothecenter.core.Ability;
 import dev.digtothecenter.core.Forge;
 import dev.digtothecenter.core.Gear;
+import dev.digtothecenter.core.Offering;
 import dev.digtothecenter.core.Ore;
 import dev.digtothecenter.core.PlayerData;
 import dev.digtothecenter.core.Shaft;
@@ -78,14 +79,19 @@ public class Balance {
 					if (!bought) {
 						for (Ore o : Ore.values()) {
 							// всё из пройденных зон сверх 40 штук уходит скупщику
-							if (data.total(o) > 40) {
-								int extra = data.total(o) - 40;
+							if (data.total(o) > 90) {
+								int extra = data.total(o) - 90;
 								money += Forge.price(data, o, extra);
 								data = data.spend(o, extra);
 								bought = true;
 							}
 						}
 					}
+				}
+				boolean seal = Offering.ready(java.util.List.of(data), zone);
+				data = Offering.pay(java.util.List.of(data), zone).getFirst();
+				if (!seal) {
+					System.out.println("  на печать не хватило руды");
 				}
 				StringBuilder gear = new StringBuilder();
 				for (Gear g : Gear.values()) {

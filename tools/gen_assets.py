@@ -139,7 +139,19 @@ for i, (name, color, r, e) in enumerate(ORES):
     tr(f"ore.{NS}.{name}", r, e)
     tr(f"block.{NS}.{name}_ore", "Руда: " + r.lower(), e + " Ore")
 tr(f"zone.{NS}.core", "Ядро Земли", "The Core")
-block("seal_rock", spots(noise((45, 45, 55), 22, 50), (90, 210, 255), 4, 51))
+def seal_texture():
+    px = noise((44, 44, 56), 9, 50)
+    for y in range(16):
+        for x in range(16):
+            d = abs(x - 7.5) + abs(y - 7.5)
+            if x in (0, 15) or y in (0, 15):
+                px[y][x] = (28, 28, 38, 255)
+            elif 4 <= d < 5:
+                px[y][x] = (62, 112, 138, 255)
+            elif d < 2:
+                px[y][x] = (110, 200, 228, 255)
+    return px
+block("seal_rock", seal_texture())
 tr(f"block.{NS}.seal_rock", "Камень печати", "Seal Stone")
 tr(f"block.{NS}.earth_core", "Ядро Земли", "Earth Core")
 

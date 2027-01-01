@@ -4,6 +4,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 
 import dev.digtothecenter.core.Ability;
+import dev.digtothecenter.core.Offering;
+import dev.digtothecenter.core.Zone;
 import dev.digtothecenter.core.PlayerData;
 import dev.digtothecenter.core.Shaft;
 import dev.digtothecenter.core.Tool;
@@ -57,6 +59,12 @@ public final class Debug {
 	public static void shards(ServerPlayer player) {
 		var server = player.level().getServer();
 		ModData.setTeam(server, ModData.team(server).withShards(3));
+		Zone zone = Zone.byIndex(ModData.team(server).opened());
+		PlayerData data = ModData.get(player).deposit();
+		for (int i = 0; i < 3; i++) {
+			data = data.collect(zone.common(), Offering.COMMON).deposit().collect(zone.rare(), Offering.RARE).deposit();
+		}
+		ModData.set(player, data);
 	}
 
 	/** Сильный удар по Ядру, если щит снят. */

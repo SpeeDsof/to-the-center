@@ -2,7 +2,7 @@ package dev.digtothecenter.core;
 
 /** Шесть зон шахты сверху вниз: у каждой своя порода, две руды, опасность и печать. */
 public enum Zone {
-	SOIL("soil", 0.7F, 1, 0xFFC08A55, Hazard.NONE),
+	SOIL("soil", 1.0F, 1, 0xFFC08A55, Hazard.NONE),
 	QUARRY("quarry", 1.6F, 2, 0xFFB9BDC6, Hazard.LOOSE_ROCK),
 	CRYSTAL("crystal", 2.4F, 3, 0xFF5AD6F0, Hazard.UNSTABLE_CRYSTAL),
 	OLD_MINE("old_mine", 3.2F, 5, 0xFFD9A441, Hazard.GAS),

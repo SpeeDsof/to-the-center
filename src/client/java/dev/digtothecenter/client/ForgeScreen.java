@@ -17,6 +17,7 @@ import dev.digtothecenter.core.Cost;
 import dev.digtothecenter.core.Forge;
 import dev.digtothecenter.core.Format;
 import dev.digtothecenter.core.Gear;
+import dev.digtothecenter.core.Offering;
 import dev.digtothecenter.core.Ore;
 import dev.digtothecenter.core.PlayerData;
 import dev.digtothecenter.core.Relic;
@@ -155,7 +156,7 @@ public class ForgeScreen extends Screen {
 		for (Card card : cards) {
 			UiButton b = card.button;
 			switch (tab) {
-				case STOCK -> stock(b, Ore.values()[card.index], data);
+				case STOCK -> stock(b, Ore.values()[card.index], data, view().opened());
 				case TOOL -> tool(b, Tool.values()[card.index], data, balance);
 				case GEAR -> gear(b, Gear.values()[card.index], data, balance);
 				case ABILITIES -> ability(b, Ability.values()[card.index], data, balance);
@@ -163,22 +164,25 @@ public class ForgeScreen extends Screen {
 			}
 		}
 		if (sellAll != null) {
-			long value = Forge.stockValue(data);
+			long value = Forge.stockValue(data, view().opened());
 			sellAll.setMessage(Component.translatable("shop.digtothecenter.sell_all", Format.money(value)));
 			sellAll.active = value > 0;
 		}
 	}
 
-	private static void stock(UiButton b, Ore ore, PlayerData data) {
+	private static void stock(UiButton b, Ore ore, PlayerData data, int opened) {
 		int count = data.total(ore);
+		int sell = Forge.sellable(data, ore, opened);
+		int reserve = Offering.reserve(ore, opened);
 		b.icon = Icons.ore(ore);
 		b.accent = ore.color;
 		b.setMessage(Component.translatable("shop.digtothecenter.stock",
 				Component.translatable("ore.digtothecenter." + ore.id), count));
-		b.subtitle = Component.translatable("shop.digtothecenter.each", Format.money(Forge.price(data, ore, 1)));
-		b.right = count > 0 ? Component.literal("+" + Format.money(Forge.price(data, ore, count)) + " $") : Component.literal("—");
-		b.rightColor = count > 0 ? Ui.GREEN : Ui.GRAY;
-		b.active = count > 0;
+		Component each = Component.translatable("shop.digtothecenter.each", Format.money(Forge.price(data, ore, 1)));
+		b.subtitle = reserve > 0 ? Component.translatable("shop.digtothecenter.kept", each, Math.min(count, reserve), reserve) : each;
+		b.right = sell > 0 ? Component.literal("+" + Format.money(Forge.price(data, ore, sell)) + " $") : Component.literal("—");
+		b.rightColor = sell > 0 ? Ui.GREEN : Ui.GRAY;
+		b.active = sell > 0;
 	}
 
 	/** «1.2K $ + 25 Медь (12/25)». */

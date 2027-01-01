@@ -34,6 +34,8 @@ import dev.digtothecenter.DigToTheCenter;
 import dev.digtothecenter.content.MineBlock;
 import dev.digtothecenter.core.Ability;
 import dev.digtothecenter.core.Gear;
+import dev.digtothecenter.core.Offering;
+import dev.digtothecenter.core.Zone;
 import dev.digtothecenter.core.PlayerData;
 import dev.digtothecenter.core.Relic;
 import dev.digtothecenter.core.Shaft;
@@ -249,10 +251,14 @@ public final class GameEvents {
 				angle = Math.floorMod((int) Math.round(yaw - player.getYRot()), 360);
 			}
 		}
+		List<PlayerData> wallet = server.getPlayerList().getPlayers().stream().map(ModData::get).toList();
+		Zone sealed = Zone.byIndex(team.opened());
 		HudView view = new HudView(ModData.balance(player), team.opened(), team.shards(), distance, angle, dy,
 				Rush.combo(player), Rush.seconds(), HEAT.getOrDefault(player.getUUID(), 0),
 				MineActions.cooldownPercent(player, Ability.DYNAMITE), MineActions.cooldownPercent(player, Ability.LASER),
-				MineActions.cooldownPercent(player, Ability.BLACK_HOLE), team.coreDead());
+				MineActions.cooldownPercent(player, Ability.BLACK_HOLE), team.coreDead(),
+				Math.min(Offering.COMMON, Offering.total(wallet, sealed.common())),
+				Math.min(Offering.RARE, Offering.total(wallet, sealed.rare())));
 		if (!view.equals(player.getAttached(ModData.VIEW))) {
 			player.setAttached(ModData.VIEW, view);
 		}

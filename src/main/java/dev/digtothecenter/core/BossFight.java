@@ -12,7 +12,7 @@ public final class BossFight {
 	private boolean shield = true;
 
 	public BossFight(int players) {
-		maxHp = Math.round(4000 * (1 + 0.6 * (Math.max(1, players) - 1)));
+		maxHp = Math.round(9000 * (1 + 0.6 * (Math.max(1, players) - 1)));
 		hp = maxHp;
 	}
 

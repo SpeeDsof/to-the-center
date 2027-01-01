@@ -379,7 +379,7 @@ public final class MineActions {
 					Effects.puff(level, ParticleTypes.REVERSE_PORTAL, center.add(Math.cos(angle) * r, 0, Math.sin(angle) * r), 2, 0.05, 0.01);
 				}
 			}
-			Effects.puff(level, ParticleTypes.SQUID_INK, center, 10, 0.25, 0.01);
+			Effects.puff(level, ParticleTypes.SQUID_INK, center, 2, 0.15, 0.01);
 		}, () -> {
 			if (gone(player, level)) {
 				return;

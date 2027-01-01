@@ -44,17 +44,22 @@ public final class Forge {
 		return Math.round((double) ore.value * count * data.sellFactor());
 	}
 
-	/** Сколько дадут за всю руду (склад и рюкзак). */
-	public static long stockValue(PlayerData data) {
+	/** Сколько этой руды можно продать: запас для печати не трогается. */
+	public static int sellable(PlayerData data, Ore ore, int opened) {
+		return Math.max(0, data.total(ore) - Offering.reserve(ore, opened));
+	}
+
+	/** Сколько дадут за всю лишнюю руду. */
+	public static long stockValue(PlayerData data, int opened) {
 		long sum = 0;
 		for (Ore ore : Ore.values()) {
-			sum += price(data, ore, data.total(ore));
+			sum += price(data, ore, sellable(data, ore, opened));
 		}
 		return sum;
 	}
 
-	public static Result sell(PlayerData data, long balance, Ore ore) {
-		int count = data.total(ore);
+	public static Result sell(PlayerData data, long balance, Ore ore, int opened) {
+		int count = sellable(data, ore, opened);
 		if (count <= 0) {
 			return new Result(data, balance, false);
 		}
@@ -62,10 +67,10 @@ public final class Forge {
 		return new Result(data.spend(ore, count).addEarned(gain), balance + gain, true);
 	}
 
-	public static Result sellAll(PlayerData data, long balance) {
+	public static Result sellAll(PlayerData data, long balance, int opened) {
 		Result result = new Result(data, balance, false);
 		for (Ore ore : Ore.values()) {
-			Result r = sell(result.data(), result.balance(), ore);
+			Result r = sell(result.data(), result.balance(), ore, opened);
 			if (r.ok()) {
 				result = r;
 			}
