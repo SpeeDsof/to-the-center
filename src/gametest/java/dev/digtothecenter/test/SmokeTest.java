@@ -3,6 +3,7 @@ package dev.digtothecenter.test;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 
 import dev.digtothecenter.client.ForgeScreen;
 
@@ -14,8 +15,12 @@ public class SmokeTest implements FabricClientGameTest {
 	@Override
 	public void runTest(ClientGameTestContext context) {
 		watchdog();
+		// На программном рендере сервер вечно «отстаёт» и не грузит чанки. Пока мир
+		// загружается, даём ему длинный тик.
+		ServerLifecycleEvents.SERVER_STARTING.register(server -> server.tickRateManager().setTickRate(4));
 		try (TestSingleplayerContext game = context.worldBuilder().create()) {
 			loaded = true;
+			game.getServer().runCommand("tick rate 20");
 			game.getClientWorld().waitForChunksRender();
 			game.getServer().runCommand("difficulty easy");
 			game.getServer().runCommand("gamemode survival @a");
