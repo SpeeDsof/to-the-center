@@ -45,7 +45,7 @@ jobs:
           mkdir -p /tmp/shots
           find . -path '*screenshots*' -name '*.png' -exec cp {} /tmp/shots/ \;
           grep -E "ERROR|Exception|at dev\.digtothecenter|Caused by|FAILED|wrong" game.log | head -200 > /tmp/shots/errors.txt || true
-          cut -c1-300 game.log | tail -400 > /tmp/shots/tail.txt || true
+          grep -v "World loading finished\|^ALSA\|classpath" game.log | cut -c1-300 | head -1500 > /tmp/shots/tail.txt || true
           cd /tmp/shots
           git init -q -b ci-screenshots
           git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A

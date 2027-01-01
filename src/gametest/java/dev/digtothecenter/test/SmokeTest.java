@@ -1,11 +1,5 @@
 package dev.digtothecenter.test;
 
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.screens.BackupConfirmScreen;
-import net.minecraft.client.gui.screens.ConfirmScreen;
-import net.minecraft.client.input.KeyEvent;
-
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
@@ -15,23 +9,13 @@ import dev.digtothecenter.client.ForgeScreen;
 /** Запускает настоящую игру, проходит по основным местам и снимает скриншоты. */
 @SuppressWarnings("UnstableApiUsage")
 public class SmokeTest implements FabricClientGameTest {
-	private static boolean confirm = true;
+	private static volatile boolean loaded;
 
 	@Override
 	public void runTest(ClientGameTestContext context) {
-		// Мир с модовым измерением считается экспериментальным: подтверждаем предупреждение.
-		ClientTickEvents.END_CLIENT_TICK.register(client -> {
-			if (confirm && (client.screen instanceof ConfirmScreen || client.screen instanceof BackupConfirmScreen)) {
-				for (var child : client.screen.children()) {
-					if (child instanceof Button button) {
-						button.onPress(new KeyEvent(257, 0, 0));
-						break;
-					}
-				}
-			}
-		});
+		watchdog();
 		try (TestSingleplayerContext game = context.worldBuilder().create()) {
-			confirm = false;
+			loaded = true;
 			game.getClientWorld().waitForChunksRender();
 			game.getServer().runCommand("difficulty easy");
 			game.getServer().runCommand("gamemode survival @a");
@@ -66,6 +50,30 @@ public class SmokeTest implements FabricClientGameTest {
 			context.waitTicks(120);
 			context.takeScreenshot("22_boss");
 		}
+	}
+
+	/** Если мир не загрузился за 40 секунд, печатает стеки потоков в лог. */
+	private static void watchdog() {
+		Thread thread = new Thread(() -> {
+			try {
+				Thread.sleep(40_000);
+			} catch (InterruptedException e) {
+				return;
+			}
+			if (loaded) {
+				return;
+			}
+			Thread.getAllStackTraces().forEach((t, stack) -> {
+				if (t.getName().contains("Server") || t.getName().contains("Worker") || t.getName().contains("Render")) {
+					System.out.println("WATCHDOG thread " + t.getName() + " " + t.getState());
+					for (int i = 0; i < Math.min(25, stack.length); i++) {
+						System.out.println("WATCHDOG   " + stack[i]);
+					}
+				}
+			});
+		});
+		thread.setDaemon(true);
+		thread.start();
 	}
 
 	private static void dtc(TestSingleplayerContext game, String command) {
