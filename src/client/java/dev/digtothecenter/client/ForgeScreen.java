@@ -259,8 +259,9 @@ public class ForgeScreen extends Screen {
 				Component.translatable("ability.digtothecenter." + ability.id), level, Ability.MAX_LEVEL,
 				DigToTheCenterClient.abilityKey(ability)));
 		b.progress = (double) level / Ability.MAX_LEVEL;
+		b.detail = Component.translatable("ability.digtothecenter." + ability.id + ".desc");
 		if (cost == null) {
-			b.subtitle = Component.translatable("ability.digtothecenter." + ability.id + ".desc");
+			b.subtitle = Component.empty();
 			b.right = Component.literal("MAX");
 			b.rightColor = Ui.GOLD;
 			b.active = false;

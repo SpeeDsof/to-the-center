@@ -52,6 +52,10 @@ final class Hud {
 		HudView view = player.getAttachedOrElse(ModData.VIEW, HudView.EMPTY);
 		int depth = Shaft.depthOf(player.getY());
 
+		// В залах и на арене сверху полоса босса: панели уезжают под неё.
+		boolean bossBar = depth > Shaft.ARENA_TOP || depth > 0 && (depth - 1) % Shaft.ZONE_HEIGHT >= Shaft.ZONE_MINE;
+		g.pose().pushMatrix();
+		g.pose().translate(0, bossBar ? 20 : 0);
 		Ui.panel(g, 4, 4, W, 42, Ui.GOLD);
 		g.renderItem(new ItemStack(Items.GOLD_INGOT), 8, 7);
 		g.drawString(font, Format.money(view.balance()) + " $", 28, 11, Ui.GREEN, true);
@@ -73,6 +77,7 @@ final class Hud {
 			g.drawString(font, Component.translatable("hud.digtothecenter.relic_waiting", data.picks()), 6, y + 1,
 					Util.getMillis() / 400 % 2 == 0 ? Ui.GOLD : Ui.WHITE, true);
 		}
+		g.pose().popMatrix();
 
 		Toasts.render(g, font);
 		abilities(g, font, data, view);
@@ -128,18 +133,19 @@ final class Hud {
 		int y = g.guiHeight() - 34;
 		for (Ability ability : Ability.values()) {
 			int level = data.ability(ability);
+			if (level <= 0) {
+				continue;
+			}
 			int left = x + 29 * ability.ordinal();
 			int cooldown = view.cooldown(ability.ordinal());
 			boolean ready = level > 0 && cooldown == 0;
 			Ui.panel(g, left, y, 26, 30, ready ? 0xFFC78BFF : 0xFF33364F);
-			if (level > 0) {
-				g.renderItem(Icons.ability(ability), left + 5, y + 4);
-				if (cooldown > 0) {
-					int cover = 22 * cooldown / 100;
-					g.fill(left + 2, y + 2 + 22 - cover, left + 24, y + 24, 0xB0000000);
-				}
+			g.renderItem(Icons.ability(ability), left + 5, y + 4);
+			if (cooldown > 0) {
+				int cover = 22 * cooldown / 100;
+				g.fill(left + 2, y + 2 + 22 - cover, left + 24, y + 24, 0xB0000000);
 			}
-			g.drawCenteredString(font, level > 0 ? DigToTheCenterClient.abilityKey(ability) : Component.literal("—"),
+			g.drawCenteredString(font, DigToTheCenterClient.abilityKey(ability),
 					left + 13, y + 21, ready ? Ui.WHITE : Ui.GRAY);
 		}
 	}
@@ -190,7 +196,7 @@ final class Hud {
 		int color = alpha << 24 | zoneColor(zone) & 0x00FFFFFF;
 		g.pose().pushMatrix();
 		g.pose().translate(g.guiWidth() / 2.0F, g.guiHeight() / 4.0F);
-		g.pose().scale(2.0F, 2.0F);
+		g.pose().scale(1.6F, 1.6F);
 		Component name = zoneName(zone);
 		g.drawCenteredString(font, name, 0, 0, color);
 		int half = font.width(name) / 2 + 8;

@@ -1,11 +1,20 @@
 package dev.digtothecenter.test;
 
+import com.mojang.blaze3d.platform.InputConstants;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerPlayer;
+
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 
 import dev.digtothecenter.client.ForgeScreen;
+import dev.digtothecenter.core.Shaft;
+import dev.digtothecenter.data.ModData;
+import dev.digtothecenter.game.Debug;
+import dev.digtothecenter.game.Trials;
 
 /** Запускает настоящую игру, проходит по основным местам и снимает скриншоты. */
 @SuppressWarnings("UnstableApiUsage")
@@ -18,6 +27,13 @@ public class SmokeTest implements FabricClientGameTest {
 		// На программном рендере сервер вечно «отстаёт» и не грузит чанки. Пока мир
 		// загружается, даём ему длинный тик.
 		ServerLifecycleEvents.SERVER_STARTING.register(server -> server.tickRateManager().setTickRate(4));
+		// Снимки на русском: на нём играют, и строки длиннее.
+		context.runOnClient(client -> {
+			client.getLanguageManager().setSelected("ru_ru");
+			client.options.languageCode = "ru_ru";
+			client.reloadResourcePacks();
+		});
+		context.waitTicks(100);
 		try (TestSingleplayerContext game = context.worldBuilder().create()) {
 			loaded = true;
 			game.getServer().runCommand("tick rate 20");
@@ -44,16 +60,100 @@ public class SmokeTest implements FabricClientGameTest {
 				dtc(game, "debug zone " + zone);
 				shot(context, game, "1" + zone + "_zone");
 			}
-			dtc(game, "debug gear 4");
-			dtc(game, "debug hall 2");
-			shot(context, game, "20_hall");
-			dtc(game, "debug relic");
+			play(context, game);
+		}
+	}
+
+	/** Настоящая игра: копание, способности, испытание печати и бой с Ядром. */
+	private void play(ClientGameTestContext context, TestSingleplayerContext game) {
+		dtc(game, "debug zone 0");
+		game.getServer().runCommand("execute as @a at @s run tp @s ~ ~ ~ 180 75");
+		context.waitTicks(40);
+		long before = mined(game);
+		context.getInput().holdMouse(0);
+		context.waitTicks(120);
+		context.getInput().releaseMouse(0);
+		context.waitTicks(10);
+		long dug = mined(game);
+		check(dug > before, "pickaxe mined nothing");
+		context.takeScreenshot("16_dug");
+
+		dtc(game, "debug gear 4");
+		context.waitTicks(20);
+		context.getInput().pressKey(InputConstants.KEY_Z);
+		context.waitTicks(60);
+		long blasted = mined(game);
+		check(blasted > dug, "dynamite mined nothing");
+		context.getInput().pressKey(InputConstants.KEY_X);
+		context.waitTicks(10);
+		context.getInput().pressKey(InputConstants.KEY_C);
+		context.waitTicks(12);
+		context.takeScreenshot("17_black_hole");
+		context.waitTicks(60);
+		context.takeScreenshot("18_after_abilities");
+		check(mined(game) > blasted, "laser and black hole mined nothing");
+
+		// Испытание первой печати.
+		game.getServer().runCommand("gamemode creative @a");
+		dtc(game, "debug hall 0");
+		context.waitTicks(20);
+		game.getServer().runOnServer(server -> {
+			ServerPlayer player = server.getPlayerList().getPlayers().getFirst();
+			Debug.shards(player);
+			Trials.start(player, new BlockPos(0, Shaft.yOf(Shaft.altarRow(0)), 0));
+		});
+		context.waitTicks(80);
+		context.takeScreenshot("20_trial");
+		for (int i = 0; i < 6; i++) {
+			game.getServer().runCommand("execute in digtothecenter:mine run kill @e[tag=dttc_trial]");
 			context.waitTicks(30);
-			context.takeScreenshot("21_relic");
-			context.setScreen(() -> null);
-			dtc(game, "debug zone 6");
-			context.waitTicks(120);
-			context.takeScreenshot("22_boss");
+		}
+		check(opened(game) == 1, "seal did not open after the trial");
+		context.waitTicks(20);
+		context.takeScreenshot("21_relic");
+		context.setScreen(() -> null);
+		context.waitTicks(10);
+		context.takeScreenshot("22_seal_open");
+
+		// Ядро: снимаем пилоны, бьём, повторяем по фазам.
+		dtc(game, "debug zone 6");
+		context.waitTicks(100);
+		context.setScreen(() -> null);
+		context.takeScreenshot("23_boss");
+		int y = Shaft.yOf(Shaft.FLOOR_ROW);
+		for (int phase = 0; phase < 6 && !dead(game); phase++) {
+			for (int x : new int[] {-6, 6}) {
+				for (int z : new int[] {-6, 6}) {
+					game.getServer().runCommand("execute in digtothecenter:mine run fill " + x + " " + (y + 1) + " " + z
+							+ " " + x + " " + (y + 3) + " " + z + " air");
+				}
+			}
+			context.waitTicks(30);
+			for (int i = 0; i < 40; i++) {
+				game.getServer().runOnServer(server -> Debug.coreHit(server.getPlayerList().getPlayers().getFirst()));
+			}
+			context.waitTicks(10);
+		}
+		check(dead(game), "the Core did not die");
+		context.waitTicks(40);
+		context.takeScreenshot("24_victory");
+	}
+
+	private static long mined(TestSingleplayerContext game) {
+		return game.getServer().computeOnServer(server -> ModData.get(server.getPlayerList().getPlayers().getFirst()).blocks());
+	}
+
+	private static int opened(TestSingleplayerContext game) {
+		return game.getServer().computeOnServer(server -> ModData.team(server).opened());
+	}
+
+	private static boolean dead(TestSingleplayerContext game) {
+		return game.getServer().computeOnServer(server -> ModData.team(server).coreDead());
+	}
+
+	private static void check(boolean ok, String problem) {
+		if (!ok) {
+			throw new AssertionError(problem);
 		}
 	}
 

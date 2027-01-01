@@ -14,6 +14,8 @@ class UiButton extends AbstractWidget {
 	ItemStack icon = ItemStack.EMPTY;
 	Component subtitle = Component.empty();
 	Component right = Component.empty();
+	/** Третья строка для высоких карточек. */
+	Component detail = Component.empty();
 	int accent = Ui.GOLD;
 	int rightColor = Ui.WHITE;
 	double progress = -1;
@@ -52,6 +54,9 @@ class UiButton extends AbstractWidget {
 		g.drawString(font, getMessage(), textX, twoLines ? y + 4 : y + (height - 8) / 2, color, true);
 		if (twoLines) {
 			g.drawString(font, subtitle, textX, y + 15, Ui.GRAY, false);
+			if (height >= 40) {
+				g.drawString(font, detail, textX, y + 28, 0xFFD8B8FF, false);
+			}
 		} else {
 			g.drawString(font, subtitle, x + 130, y + (height - 8) / 2, Ui.GRAY, false);
 		}

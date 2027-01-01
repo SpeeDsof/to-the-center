@@ -57,8 +57,8 @@ def swatch(color, glow):
 DISPLAY = {
     "thirdperson_righthand": {"rotation": [0, -90, 10], "translation": [0, 3, 0.5], "scale": [0.6, 0.6, 0.6]},
     "thirdperson_lefthand": {"rotation": [0, 90, -10], "translation": [0, 3, 0.5], "scale": [0.6, 0.6, 0.6]},
-    "firstperson_righthand": {"rotation": [0, -90, -15], "translation": [1.1, 3.0, 1.1], "scale": [0.5, 0.5, 0.5]},
-    "firstperson_lefthand": {"rotation": [0, 90, 15], "translation": [1.1, 3.0, 1.1], "scale": [0.5, 0.5, 0.5]},
+    "firstperson_righthand": {"rotation": [0, -90, -15], "translation": [1.6, 2.0, 0.4], "scale": [0.36, 0.36, 0.36]},
+    "firstperson_lefthand": {"rotation": [0, 90, 15], "translation": [1.6, 2.0, 0.4], "scale": [0.36, 0.36, 0.36]},
     "gui": {"rotation": [20, 35, -45], "translation": [0, -0.8, 0], "scale": [0.5, 0.5, 0.5]},
     "ground": {"rotation": [0, 0, 0], "translation": [0, 3, 0], "scale": [0.4, 0.4, 0.4]},
     "fixed": {"rotation": [0, 0, -45], "translation": [0, 0, 0], "scale": [0.55, 0.55, 0.55]},

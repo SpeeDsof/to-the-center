@@ -54,6 +54,16 @@ public final class Debug {
 		Travel.giveTool(player);
 	}
 
+	public static void shards(ServerPlayer player) {
+		var server = player.level().getServer();
+		ModData.setTeam(server, ModData.team(server).withShards(3));
+	}
+
+	/** Сильный удар по Ядру, если щит снят. */
+	public static void coreHit(ServerPlayer player) {
+		Boss.hit(player, Ability.BLACK_HOLE);
+	}
+
 	public static void relic(ServerPlayer player) {
 		ModData.set(player, ModData.get(player).addPick(new java.util.Random()));
 	}

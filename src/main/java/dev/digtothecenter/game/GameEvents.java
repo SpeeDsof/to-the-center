@@ -226,7 +226,7 @@ public final class GameEvents {
 		ParticleOptions particle = switch (Shaft.zoneOf(depth - 1)) {
 			case 0 -> ParticleTypes.MYCELIUM;
 			case 1 -> ParticleTypes.ASH;
-			case 2 -> ParticleTypes.END_ROD;
+			case 2 -> ParticleTypes.ENCHANT;
 			case 3 -> ParticleTypes.WHITE_ASH;
 			case 4 -> ParticleTypes.PORTAL;
 			default -> ParticleTypes.LAVA;
@@ -278,7 +278,7 @@ public final class GameEvents {
 			return;
 		}
 		Decor.ensure(mine);
-		label(mine, "entity.digtothecenter.shopkeeper", Decor.SHOPKEEPER.getX() + 0.5, Shaft.SURFACE_Y + 3.6, Decor.SHOPKEEPER.getZ() - 1);
+		label(mine, "entity.digtothecenter.shopkeeper", Decor.SHOPKEEPER.getX() + 0.5, Shaft.SURFACE_Y + 3.6, Decor.SHOPKEEPER.getZ() - 2.7);
 		label(mine, "block.digtothecenter.fortune_wheel", Decor.WHEEL.getX() + 0.5, Shaft.SURFACE_Y + 3.6, Decor.WHEEL.getZ() - 0.2);
 	}
 
