@@ -285,6 +285,19 @@ public final class GameEvents {
 		}
 	}
 
+	private static BlockPos nearestShard(ServerLevel level, TeamData team, Vec3 from) {
+		int zone = team.opened();
+		BlockPos best = null;
+		for (int[] s : ShaftGenerator.layout(team.seed(), zone).shards()) {
+			BlockPos pos = new BlockPos(s[1], Shaft.yOf(zone * Shaft.ZONE_HEIGHT + s[0]), s[2]);
+			if (level.getBlockState(pos).getBlock() instanceof MineBlock b && b.kind() == MineBlock.Kind.SHARD
+					&& (best == null || from.distanceToSqr(Vec3.atCenterOf(pos)) < from.distanceToSqr(Vec3.atCenterOf(best)))) {
+				best = pos;
+			}
+		}
+		return best;
+	}
+
 	private static HudView.Target aim(ServerPlayer player, BlockPos target, int id) {
 		Vec3 delta = Vec3.atCenterOf(target).subtract(player.position());
 		double yaw = Math.toDegrees(Math.atan2(-delta.x, delta.z));
