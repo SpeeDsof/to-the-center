@@ -52,14 +52,19 @@ public class SmokeTest implements FabricClientGameTest {
 
 			dtc(game, "money 100000");
 			context.waitTicks(20);
+			// Крутить можно только рядом с колесом.
+			game.getServer().runCommand("execute as @a at @s run tp @s -5.5 201 10.5 0 0");
+			context.waitTicks(10);
 			context.setScreen(WheelScreen::new);
 			context.waitTicks(20);
 			context.takeScreenshot("07_wheel");
 			context.runOnClient(client -> ClientPlayNetworking.send(new Payloads.Action("wheel", 10)));
+			context.waitTicks(30);
+			context.takeScreenshot("08_wheel_spinning");
 			context.waitTicks(200);
-			context.takeScreenshot("08_wheel_result");
+			context.takeScreenshot("09_wheel_result");
 			context.setScreen(() -> null);
-			int i = 3;
+			int i = 30;
 			for (ForgeScreen.Tab tab : ForgeScreen.Tab.values()) {
 				context.runOnClient(client -> ForgeScreen.open(tab));
 				context.waitTicks(10);
@@ -133,9 +138,15 @@ public class SmokeTest implements FabricClientGameTest {
 
 		// Ядро: снимаем пилоны, бьём, повторяем по фазам.
 		dtc(game, "debug zone 6");
-		context.waitTicks(100);
+		context.waitTicks(20);
 		context.setScreen(() -> null);
+		// С края арены, лицом к Хранителю, пока он не начал атаковать.
+		game.getServer().runCommand("execute as @a at @s run tp @s 0.5 " + (Shaft.yOf(Shaft.FLOOR_ROW) + 1) + " 9.5 180 -5");
+		context.waitTicks(25);
+		game.getClientWorld().waitForChunksRender();
 		context.takeScreenshot("23_boss");
+		context.waitTicks(100);
+		context.takeScreenshot("23b_boss_attacks");
 		int y = Shaft.yOf(Shaft.FLOOR_ROW);
 		for (int phase = 0; phase < 6 && !dead(game); phase++) {
 			for (int x : new int[] {-6, 6}) {

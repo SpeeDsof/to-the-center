@@ -206,7 +206,7 @@
   "shop.digtothecenter.price": "%s + %s %s/%s",
   "shop.digtothecenter.max": "МАКСИМУМ",
   "shop.digtothecenter.found": "Добыто",
-  "shop.digtothecenter.deep": "Ждёт в зоне: %s",
+  "shop.digtothecenter.deep": "Зона: %s",
   "shop.digtothecenter.buy": "Улучшить",
   "shop.digtothecenter.need": "Не хватает",
   "shop.digtothecenter.upgrade_name": "%s  %s/%s",

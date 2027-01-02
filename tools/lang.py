@@ -106,7 +106,7 @@ for key, r, e in [
     ("shop.digtothecenter.price", "%s + %s %s/%s", "%s + %s %s/%s"),
     ("shop.digtothecenter.max", "МАКСИМУМ", "MAXED"),
     ("shop.digtothecenter.found", "Добыто", "Claimed"),
-    ("shop.digtothecenter.deep", "Ждёт в зоне: %s", "Waiting in: %s"),
+    ("shop.digtothecenter.deep", "Зона: %s", "Zone: %s"),
     ("shop.digtothecenter.buy", "Улучшить", "Upgrade"),
     ("shop.digtothecenter.need", "Не хватает", "Not enough"),
     ("shop.digtothecenter.upgrade_name", "%s  %s/%s", "%s  %s/%s"),

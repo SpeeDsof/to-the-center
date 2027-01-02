@@ -206,7 +206,7 @@
   "shop.digtothecenter.price": "%s + %s %s/%s",
   "shop.digtothecenter.max": "MAXED",
   "shop.digtothecenter.found": "Claimed",
-  "shop.digtothecenter.deep": "Waiting in: %s",
+  "shop.digtothecenter.deep": "Zone: %s",
   "shop.digtothecenter.buy": "Upgrade",
   "shop.digtothecenter.need": "Not enough",
   "shop.digtothecenter.upgrade_name": "%s  %s/%s",
