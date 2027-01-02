@@ -147,6 +147,25 @@ public class SmokeTest implements FabricClientGameTest {
 		context.takeScreenshot("23_boss");
 		context.waitTicks(100);
 		context.takeScreenshot("23b_boss_attacks");
+		// Стоящий столбом игрок в режиме выживания должен получать урон.
+		game.getServer().runCommand("effect clear @a minecraft:resistance");
+		game.getServer().runCommand("gamemode survival @a");
+		float taken = 0;
+		float last = health(game);
+		for (int i = 0; i < 60; i++) {
+			context.waitTicks(5);
+			float now = health(game);
+			taken += Math.max(0, last - now);
+			last = now;
+			if (i % 12 == 11) {
+				context.takeScreenshot("23c_boss_fight" + i / 12);
+			}
+		}
+		System.out.println("SMOKE boss damage to an idle player in 15 s: " + taken);
+		check(taken > 0, "the warden never hurt the player");
+		game.getServer().runCommand("gamemode creative @a");
+		game.getServer().runCommand("execute as @a at @s run tp @s 0.5 " + (Shaft.yOf(Shaft.FLOOR_ROW) + 1) + " 9.5 180 -5");
+		context.waitTicks(20);
 		int y = Shaft.yOf(Shaft.FLOOR_ROW);
 		for (int phase = 0; phase < 6 && !dead(game); phase++) {
 			for (int x : new int[] {-6, 6}) {
@@ -206,6 +225,10 @@ public class SmokeTest implements FabricClientGameTest {
 
 	private static int claimed(TestSingleplayerContext game) {
 		return game.getServer().computeOnServer(server -> ModData.team(server).claimed());
+	}
+
+	private static float health(TestSingleplayerContext game) {
+		return game.getServer().computeOnServer(server -> server.getPlayerList().getPlayers().getFirst().getHealth());
 	}
 
 	private static long mined(TestSingleplayerContext game) {
