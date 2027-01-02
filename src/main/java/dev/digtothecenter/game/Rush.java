@@ -53,6 +53,15 @@ final class Rush {
 		}
 	}
 
+	/** Лихорадка по призу колеса. */
+	static void start(MinecraftServer server) {
+		bind(server);
+		left = Math.max(left, LENGTH * 2);
+		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+			Notify.event(player, "rush", 0xFFFFD447);
+		}
+	}
+
 	/** Засчитывает удар и возвращает множитель монет за породу. */
 	static double hit(ServerPlayer player) {
 		MinecraftServer server = player.level().getServer();

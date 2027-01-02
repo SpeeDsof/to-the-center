@@ -12,8 +12,6 @@ import net.minecraft.world.item.ItemStack;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 
 import dev.digtothecenter.content.ModContent;
-import dev.digtothecenter.core.Ability;
-import dev.digtothecenter.core.Cost;
 import dev.digtothecenter.core.Forge;
 import dev.digtothecenter.core.Format;
 import dev.digtothecenter.core.Gear;
@@ -21,38 +19,29 @@ import dev.digtothecenter.core.Offering;
 import dev.digtothecenter.core.Ore;
 import dev.digtothecenter.core.PlayerData;
 import dev.digtothecenter.core.Relic;
-import dev.digtothecenter.core.Tool;
+import dev.digtothecenter.core.Site;
 import dev.digtothecenter.core.Zone;
 import dev.digtothecenter.data.HudView;
 import dev.digtothecenter.data.ModData;
 import dev.digtothecenter.net.Payloads;
 
-/** Кузница: склад, инструмент, прокачка, способности и лифт. */
+/** Лавка: склад, находки, прокачка и лифт. */
 public class ForgeScreen extends Screen {
 	private static final int W = 400;
-	private static final int H = 236;
+	private static final int H = 238;
 
 	public enum Tab {
-		STOCK, TOOL, GEAR, ABILITIES, LIFT
+		STOCK, FINDS, GEAR, LIFT
 	}
 
 	private static Tab tab = Tab.STOCK;
-	private final List<Card> cards = new ArrayList<>();
+	/** Кнопки вкладки и номер того, что каждая показывает. */
+	private final List<UiButton> cards = new ArrayList<>();
+	private final List<GearCard> gears = new ArrayList<>();
 	private Component notice = Component.empty();
 	private UiButton sellAll;
 	private int left;
 	private int top;
-
-	/** Одна покупка: кнопка и то, что она стоит. */
-	private final class Card {
-		final UiButton button;
-		final int index;
-
-		Card(UiButton button, int index) {
-			this.button = button;
-			this.index = index;
-		}
-	}
 
 	public ForgeScreen() {
 		super(Component.translatable("shop.digtothecenter.title"));
@@ -72,9 +61,10 @@ public class ForgeScreen extends Screen {
 		left = (width - W) / 2;
 		top = (height - H) / 2;
 		cards.clear();
+		gears.clear();
 		sellAll = null;
 		for (Tab t : Tab.values()) {
-			UiButton button = button(left + 8 + 77 * t.ordinal(), top + 32, 75, 17,
+			UiButton button = button(left + 8 + 96 * t.ordinal(), top + 32, 94, 18,
 					Component.translatable("shop.digtothecenter.tab." + t.name().toLowerCase(Locale.ROOT)), () -> {
 						tab = t;
 						rebuildWidgets();
@@ -86,44 +76,36 @@ public class ForgeScreen extends Screen {
 			case STOCK -> {
 				for (Ore ore : Ore.values()) {
 					int i = ore.ordinal();
-					card(left + 8 + 193 * (i % 2), top + 54 + 25 * (i / 2), 191, 24, i, () -> send("sell", i));
+					cards.add(button(left + 8 + 193 * (i % 2), top + 54 + 26 * (i / 2), 191, 25, Component.empty(), () -> send("sell", i)));
 				}
-				sellAll = button(left + 100, top + 208, 200, 20, Component.empty(), () -> send("sell", -1));
+				sellAll = button(left + 100, top + 213, 200, 20, Component.empty(), () -> send("sell", -1));
 				sellAll.centered = true;
 				sellAll.accent = Ui.GREEN;
 			}
-			case TOOL -> {
-				for (Tool tool : Tool.values()) {
-					card(left + 8, top + 54 + 34 * tool.ordinal(), W - 16, 32, tool.ordinal(), () -> send("tool", 0));
+			case FINDS -> {
+				for (Site site : Site.values()) {
+					int i = site.ordinal();
+					cards.add(button(left + 8 + 193 * (i % 2), top + 54 + 26 * (i / 2), 191, 25, Component.empty(), () -> {
+					}));
 				}
 			}
 			case GEAR -> {
 				for (Gear gear : Gear.values()) {
-					card(left + 8, top + 54 + 29 * gear.ordinal(), W - 16, 28, gear.ordinal(),
-							() -> send("gear", gear.ordinal()));
-				}
-			}
-			case ABILITIES -> {
-				for (Ability ability : Ability.values()) {
-					card(left + 8, top + 56 + 52 * ability.ordinal(), W - 16, 46, ability.ordinal(),
-							() -> send("ability", ability.ordinal()));
+					int i = gear.ordinal();
+					gears.add(addRenderableWidget(new GearCard(left + 8 + 193 * (i % 2), top + 53 + 34 * (i / 2), 191, 33, gear)));
 				}
 			}
 			case LIFT -> {
 				for (int i = 0; i <= Zone.values().length; i++) {
 					int zone = i;
-					card(left + 8, top + 54 + 25 * i, W - 16, 24, i, () -> {
+					cards.add(button(left + 8, top + 54 + 25 * i, W - 16, 24, Component.empty(), () -> {
 						send("lift", zone);
 						onClose();
-					});
+					}));
 				}
 			}
 		}
 		update();
-	}
-
-	private void card(int x, int y, int w, int h, int index, Runnable action) {
-		cards.add(new Card(button(x, y, w, h, Component.empty(), action), index));
 	}
 
 	private UiButton button(int x, int y, int w, int h, Component title, Runnable action) {
@@ -152,15 +134,14 @@ public class ForgeScreen extends Screen {
 			return;
 		}
 		PlayerData data = data();
-		long balance = view().balance();
-		for (Card card : cards) {
-			UiButton b = card.button;
+		for (int i = 0; i < cards.size(); i++) {
+			UiButton b = cards.get(i);
 			switch (tab) {
-				case STOCK -> stock(b, Ore.values()[card.index], data, view().opened());
-				case TOOL -> tool(b, Tool.values()[card.index], data, balance);
-				case GEAR -> gear(b, Gear.values()[card.index], data, balance);
-				case ABILITIES -> ability(b, Ability.values()[card.index], data, balance);
-				case LIFT -> lift(b, card.index);
+				case STOCK -> stock(b, Ore.values()[i], data, view().opened());
+				case FINDS -> find(b, Site.values()[i], view().claimed());
+				case LIFT -> lift(b, i);
+				default -> {
+				}
 			}
 		}
 		if (sellAll != null) {
@@ -174,7 +155,7 @@ public class ForgeScreen extends Screen {
 		int count = data.total(ore);
 		int sell = Forge.sellable(data, ore, opened);
 		int reserve = Offering.reserve(ore, opened);
-		b.icon = Icons.ore(ore);
+		b.icon = "ore/" + ore.id;
 		b.accent = ore.color;
 		b.setMessage(Component.translatable("shop.digtothecenter.stock",
 				Component.translatable("ore.digtothecenter." + ore.id), count));
@@ -185,107 +166,38 @@ public class ForgeScreen extends Screen {
 		b.active = sell > 0;
 	}
 
-	/** «1.2K $ + 25 Медь (12/25)». */
-	private static Component price(Cost cost, PlayerData data) {
-		Component money = Component.literal(Format.money(cost.coins()) + " $");
-		if (cost.ore() == null) {
-			return money;
-		}
-		return Component.translatable("shop.digtothecenter.price", money,
-				Component.translatable("ore.digtothecenter." + cost.ore().id),
-				Math.min(data.total(cost.ore()), cost.count()), cost.count());
-	}
-
-	private static void buyable(UiButton b, Cost cost, PlayerData data, long balance) {
-		boolean can = Forge.affordable(data, balance, cost);
-		b.right = Component.translatable(can ? "shop.digtothecenter.buy" : "shop.digtothecenter.need");
-		b.rightColor = can ? Ui.GREEN : 0xFFFF7070;
-		b.active = can;
-	}
-
-	private static void tool(UiButton b, Tool tool, PlayerData data, long balance) {
-		b.icon = new ItemStack(ModContent.TOOLS.get(tool));
-		b.accent = 0xFF9FD8FF;
-		b.setMessage(Component.translatable("item.digtothecenter." + tool.id));
-		b.subtitle = Component.translatable("tool.digtothecenter." + tool.id);
-		if (tool.ordinal() <= data.tool()) {
-			b.right = Component.literal("✔");
-			b.rightColor = Ui.GREEN;
-			b.active = false;
-		} else if (tool.ordinal() == data.tool() + 1) {
-			buyable(b, tool.cost, data, balance);
-			b.subtitle = price(tool.cost, data);
+	/** Кузница или святилище: добыто или в какой зоне ждёт. */
+	private static void find(UiButton b, Site site, int claimed) {
+		boolean got = site.claimed(claimed);
+		if (site.forge()) {
+			b.item = new ItemStack(ModContent.TOOLS.get(site.tool));
+			b.setMessage(Component.translatable("item.digtothecenter." + site.tool.id));
 		} else {
-			b.right = price(tool.cost, data);
-			b.rightColor = Ui.GRAY;
-			b.active = false;
+			b.icon = "ability/" + site.ability.id;
+			b.setMessage(Component.translatable("ability.digtothecenter.level",
+					Component.translatable("ability.digtothecenter." + site.ability.id), site.level));
 		}
-	}
-
-	private static String effect(Gear gear, PlayerData data) {
-		return switch (gear) {
-			case POWER -> "+" + Math.round(data.powerBonus() * 100) + "%";
-			case BACKPACK -> Integer.toString(data.capacity());
-			case GREED -> String.format(Locale.ROOT, "x%.2f", data.sellFactor());
-			case BOOTS -> "+" + Math.round(data.speedBonus() * 100) + "%";
-			case ARMOR -> "-" + Math.round((1 - data.damageFactor()) * 100) + "%";
-			case SUIT -> Integer.toString(data.heatShield());
-		};
-	}
-
-	private static void gear(UiButton b, Gear gear, PlayerData data, long balance) {
-		int level = data.gear(gear);
-		Cost cost = gear.cost(level);
-		b.icon = Icons.gear(gear);
-		b.setMessage(Component.translatable("shop.digtothecenter.upgrade_name",
-				Component.translatable("gear.digtothecenter." + gear.id), level, gear.maxLevel));
-		b.progress = (double) level / gear.maxLevel;
-		String now = effect(gear, data);
-		Component what = Component.translatable("gear.digtothecenter." + gear.id + ".desc",
-				cost == null ? now : now + " → " + effect(gear, data.levelUp(gear)));
-		if (cost == null) {
-			b.subtitle = what;
-			b.right = Component.literal("MAX");
-			b.rightColor = Ui.GOLD;
-			b.active = false;
-		} else {
-			b.subtitle = Component.translatable("shop.digtothecenter.effect_price", what, price(cost, data));
-			buyable(b, cost, data, balance);
-		}
-	}
-
-	private static void ability(UiButton b, Ability ability, PlayerData data, long balance) {
-		int level = data.ability(ability);
-		Cost cost = ability.cost(level);
-		b.icon = Icons.ability(ability);
-		b.accent = 0xFFC78BFF;
-		b.setMessage(Component.translatable("shop.digtothecenter.ability_name",
-				Component.translatable("ability.digtothecenter." + ability.id), level, Ability.MAX_LEVEL,
-				DigToTheCenterClient.abilityKey(ability)));
-		b.progress = (double) level / Ability.MAX_LEVEL;
-		b.detail = Component.translatable("ability.digtothecenter." + ability.id + ".desc");
-		if (cost == null) {
-			b.subtitle = Component.empty();
-			b.right = Component.literal("MAX");
-			b.rightColor = Ui.GOLD;
-			b.active = false;
-		} else {
-			b.subtitle = price(cost, data);
-			buyable(b, cost, data, balance);
-		}
+		b.subtitle = got ? Component.translatable("site.digtothecenter." + site.id())
+				: Component.translatable("shop.digtothecenter.deep",
+						Component.translatable("zone.digtothecenter." + Zone.byIndex(site.zone).id));
+		b.subtitleColor = got ? 0xFFBFD4FF : Zone.byIndex(site.zone).color;
+		b.right = got ? Component.literal("✔") : Component.empty();
+		b.rightColor = Ui.GREEN;
+		b.accent = site.forge() ? Ui.GOLD : Ui.PURPLE;
+		b.active = got;
 	}
 
 	private void lift(UiButton b, int zone) {
 		boolean arena = zone == Zone.values().length;
 		boolean open = zone <= view().opened();
 		b.accent = arena ? 0xFFFF5050 : Zone.values()[zone].color;
-		b.icon = new ItemStack(arena ? ModContent.CORE : ModContent.ROCKS.get(Zone.values()[zone]));
+		b.item = new ItemStack(arena ? ModContent.CORE : ModContent.ROCKS.get(Zone.values()[zone]));
 		b.setMessage(Component.translatable(arena ? "zone.digtothecenter.core" : "zone.digtothecenter." + Zone.values()[zone].id));
 		b.subtitle = arena ? Component.empty() : Component.translatable("shop.digtothecenter.ores",
 				Component.translatable("ore.digtothecenter." + Zone.values()[zone].common().id),
 				Component.translatable("ore.digtothecenter." + Zone.values()[zone].rare().id));
 		b.right = open ? Component.literal("▼") : Component.translatable("shop.digtothecenter.sealed");
-		b.rightColor = open ? Ui.GREEN : 0xFFFF7070;
+		b.rightColor = open ? Ui.GREEN : Ui.RED;
 		b.active = open;
 	}
 
@@ -293,27 +205,47 @@ public class ForgeScreen extends Screen {
 	public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float delta) {
 		super.renderBackground(g, mouseX, mouseY, delta);
 		Ui.panel(g, left, top, W, H, Ui.GOLD);
-		g.drawString(font, title, left + 10, top + 8, Ui.GOLD, true);
-		g.drawString(font, notice, left + 10, top + 20, Ui.WHITE, false);
+		Ui.glow(g, left + 20, top + 15, 24, 0x60FFD447);
+		Ui.icon(g, "forge", left + 8, top + 5, 22);
+		g.drawString(font, title, left + 34, top + 8, Ui.GOLD, true);
+		g.drawString(font, notice, left + 34, top + 20, Ui.WHITE, false);
 		if (minecraft.player == null) {
 			return;
 		}
-		String money = Format.money(view().balance()) + " $";
-		int chip = font.width(money) + 14;
-		g.fill(left + W - 8 - chip, top + 6, left + W - 8, top + 20, 0xFF12351C);
-		Ui.frame(g, left + W - 8 - chip, top + 6, chip, 14, Ui.GREEN);
-		g.drawString(font, money, left + W - 1 - chip, top + 9, Ui.GREEN, true);
-		// Собранные реликвии под деньгами.
+		String money = Format.money(view().balance());
+		int chip = font.width(money) + 30;
+		Ui.pill(g, left + W - 8 - chip, top + 6, chip, 16, 0xFF1C4A2A);
+		Ui.icon(g, "coin", left + W - 6 - chip, top + 7, 14);
+		g.drawString(font, money, left + W - chip + 12, top + 10, Ui.GREEN, true);
+		// Собранные реликвии рядом с деньгами.
 		PlayerData data = data();
-		int x = left + W - 26;
+		int x = left + W - chip - 24;
 		for (Relic relic : Relic.values()) {
-			if (data.has(relic) && x > left + 150) {
-				g.pose().pushMatrix();
-				g.pose().translate(x + 4, top + 20);
-				g.pose().scale(0.6F, 0.6F);
-				g.renderItem(Icons.relic(relic), 0, 0);
-				g.pose().popMatrix();
-				x -= 11;
+			if (data.has(relic) && x > left + 130) {
+				Ui.icon(g, "relic/" + relic.id(), x, top + 6, 15);
+				x -= 12;
+			}
+		}
+	}
+
+	@Override
+	public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
+		super.render(g, mouseX, mouseY, delta);
+		// Подсказка о вехе ветки под курсором.
+		for (GearCard card : gears) {
+			if (card.isHovered() && card.gear.milestone() > 0 || card.isHovered() && card.gear == Gear.BLADE) {
+				Component perk = Component.translatable("gear.digtothecenter." + card.gear.id + ".perk");
+				g.drawCenteredString(font, perk, left + W / 2, top + H - 12, Ui.PURPLE);
+			}
+		}
+		if (tab == Tab.FINDS) {
+			for (int i = 0; i < cards.size(); i++) {
+				Site site = Site.values()[i];
+				if (cards.get(i).isHovered() && !site.forge()) {
+					g.drawCenteredString(font, Component.translatable("ability.digtothecenter." + site.ability.id + ".desc")
+							.append(" — ").append(Component.translatable("shop.digtothecenter.key",
+									DigToTheCenterClient.abilityKey(site.ability))), left + W / 2, top + H - 12, Ui.PURPLE);
+				}
 			}
 		}
 	}

@@ -8,12 +8,16 @@ import net.minecraft.server.level.ServerPlayer;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 
 import dev.digtothecenter.client.ForgeScreen;
+import dev.digtothecenter.client.WheelScreen;
 import dev.digtothecenter.core.Shaft;
 import dev.digtothecenter.data.ModData;
 import dev.digtothecenter.game.Debug;
+import dev.digtothecenter.game.Sites;
+import dev.digtothecenter.net.Payloads;
 import dev.digtothecenter.game.Trials;
 
 /** Запускает настоящую игру, проходит по основным местам и снимает скриншоты. */
@@ -48,6 +52,13 @@ public class SmokeTest implements FabricClientGameTest {
 
 			dtc(game, "money 100000");
 			context.waitTicks(20);
+			context.setScreen(WheelScreen::new);
+			context.waitTicks(20);
+			context.takeScreenshot("07_wheel");
+			context.runOnClient(client -> ClientPlayNetworking.send(new Payloads.Action("wheel", 10)));
+			context.waitTicks(200);
+			context.takeScreenshot("08_wheel_result");
+			context.setScreen(() -> null);
 			int i = 3;
 			for (ForgeScreen.Tab tab : ForgeScreen.Tab.values()) {
 				context.runOnClient(client -> ForgeScreen.open(tab));
@@ -66,6 +77,8 @@ public class SmokeTest implements FabricClientGameTest {
 
 	/** Настоящая игра: копание, способности, испытание печати и бой с Ядром. */
 	private void play(ClientGameTestContext context, TestSingleplayerContext game) {
+		guardian(context, game);
+		mobs(context, game);
 		dtc(game, "debug zone 0");
 		game.getServer().runCommand("execute as @a at @s run tp @s ~ ~ ~ 180 75");
 		context.waitTicks(40);
@@ -92,6 +105,9 @@ public class SmokeTest implements FabricClientGameTest {
 		context.waitTicks(60);
 		context.takeScreenshot("18_after_abilities");
 		check(mined(game) > blasted, "laser and black hole mined nothing");
+		context.getInput().pressKey(InputConstants.KEY_B);
+		context.waitTicks(8);
+		context.takeScreenshot("19_lightning");
 
 		// Испытание первой печати.
 		game.getServer().runCommand("gamemode creative @a");
@@ -137,6 +153,48 @@ public class SmokeTest implements FabricClientGameTest {
 		check(dead(game), "the Core did not die");
 		context.waitTicks(40);
 		context.takeScreenshot("24_victory");
+	}
+
+	/** Кузница первой зоны: страж появляется, после его гибели инструмент у команды. */
+	private void guardian(ClientGameTestContext context, TestSingleplayerContext game) {
+		dtc(game, "debug zone 0");
+		context.waitTicks(20);
+		// Стражи бьют по-настоящему, но тест не должен от этого умирать.
+		game.getServer().runCommand("effect give @a resistance infinite 4 true");
+		BlockPos pos = game.getServer().computeOnServer(server -> Debug.site(server.getPlayerList().getPlayers().getFirst(), 0, 0));
+		context.waitTicks(40);
+		game.getClientWorld().waitForChunksRender();
+		context.takeScreenshot("14a_forge_vault");
+		game.getServer().runOnServer(server -> Sites.touch(server.getPlayerList().getPlayers().getFirst(), pos));
+		context.waitTicks(50);
+		context.takeScreenshot("14b_guardian");
+		for (int i = 0; i < 4 && claimed(game) == 0; i++) {
+			game.getServer().runCommand("execute in digtothecenter:mine run kill @e[tag=dttc_guard]");
+			context.waitTicks(30);
+		}
+		check(claimed(game) != 0, "the forge was not claimed after the guardian died");
+		context.takeScreenshot("14c_claimed");
+	}
+
+	/** Все свои враги в ряд, замершие, чтобы их рассмотреть. */
+	private void mobs(ClientGameTestContext context, TestSingleplayerContext game) {
+		dtc(game, "debug zone 1");
+		context.waitTicks(40);
+		int y = Shaft.yOf(Shaft.ZONE_HEIGHT + 12);
+		String[] kinds = {"crawler", "miner", "golem", "wraith"};
+		double[] xs = {-2.2, -0.8, 1.0, 2.8};
+		for (int i = 0; i < kinds.length; i++) {
+			game.getServer().runCommand("execute in digtothecenter:mine run summon digtothecenter:" + kinds[i] + " " + xs[i]
+					+ " " + y + " -1.5 {NoAI:1b,Rotation:[0f,0f],Tags:[\"dttc_show\"]}");
+		}
+		game.getServer().runCommand("execute as @a at @s run tp @s 0.5 " + y + " 3.5 180 5");
+		shot(context, game, "15a_mobs");
+		game.getServer().runCommand("execute in digtothecenter:mine run kill @e[tag=dttc_show]");
+		context.waitTicks(30);
+	}
+
+	private static int claimed(TestSingleplayerContext game) {
+		return game.getServer().computeOnServer(server -> ModData.team(server).claimed());
 	}
 
 	private static long mined(TestSingleplayerContext game) {

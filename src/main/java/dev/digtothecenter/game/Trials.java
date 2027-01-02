@@ -15,8 +15,6 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.BossEvent;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntitySpawnReason;
-import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -28,9 +26,13 @@ import dev.digtothecenter.content.ModContent;
 import dev.digtothecenter.core.Offering;
 import dev.digtothecenter.core.PlayerData;
 import dev.digtothecenter.core.Shaft;
+import dev.digtothecenter.core.Site;
 import dev.digtothecenter.core.Zone;
 import dev.digtothecenter.data.ModData;
 import dev.digtothecenter.data.TeamData;
+import dev.digtothecenter.mob.MineMob;
+import dev.digtothecenter.mob.MobKind;
+import dev.digtothecenter.mob.ModMobs;
 
 /** Испытания печатей: волны врагов в зале, после них открывается путь вниз. */
 public final class Trials {
@@ -48,22 +50,15 @@ public final class Trials {
 	private Trials() {
 	}
 
-	/** Волны своей зоны: у каждой печати другие враги. */
-	private static List<List<EntityType<? extends Mob>>> waves(int zone) {
-		return switch (zone) {
-			case 0 -> List.of(mobs(EntityType.ZOMBIE, 3), mobs(EntityType.ZOMBIE, 5));
-			case 1 -> List.of(mobs(EntityType.SPIDER, 3), mobs(EntityType.SKELETON, 4));
-			case 2 -> List.of(mobs(EntityType.SILVERFISH, 8), mobs(EntityType.CAVE_SPIDER, 4), mobs(EntityType.WITCH, 2));
-			case 3 -> List.of(mobs(EntityType.VINDICATOR, 3), mobs(EntityType.RAVAGER, 1));
-			case 4 -> List.of(mobs(EntityType.STRAY, 4), mobs(EntityType.WITHER_SKELETON, 4));
-			default -> List.of(mobs(EntityType.BLAZE, 3), mobs(EntityType.MAGMA_CUBE, 5), mobs(EntityType.WITHER_SKELETON, 5));
-		};
-	}
+	/** Волны своей зоны: C — жук, M — шахтёр, G — голем, W — призрак. */
+	private static final String[][] WAVES = {
+			{"CCC", "CCCCM"}, {"MMM", "CCCCMM"}, {"WWW", "GCCCC", "WWCCC"},
+			{"MMMMWW", "GGCC"}, {"WWWWW", "GGWWCCCC"}, {"GGGMMM", "GGWWWWMMM"}};
 
-	private static List<EntityType<? extends Mob>> mobs(EntityType<? extends Mob> type, int count) {
-		List<EntityType<? extends Mob>> list = new ArrayList<>();
-		for (int i = 0; i < count; i++) {
-			list.add(type);
+	private static List<MobKind> wave(String code) {
+		List<MobKind> list = new ArrayList<>();
+		for (char c : code.toCharArray()) {
+			list.add(c == 'C' ? MobKind.CRAWLER : c == 'M' ? MobKind.MINER : c == 'G' ? MobKind.GOLEM : MobKind.WRAITH);
 		}
 		return list;
 	}
@@ -85,6 +80,10 @@ public final class Trials {
 		}
 		if (team.shards() < 3) {
 			player.displayClientMessage(Component.translatable("message.digtothecenter.need_shards", 3 - team.shards()), true);
+			return;
+		}
+		if (!Site.zoneDone(here, team.claimed())) {
+			player.displayClientMessage(Component.translatable("message.digtothecenter.need_sites"), true);
 			return;
 		}
 		Zone sealed = Zone.byIndex(here);
@@ -176,36 +175,31 @@ public final class Trials {
 			return;
 		}
 		int alive = level.getEntitiesOfClass(Mob.class, hall().inflate(2), m -> m.getTags().contains(TAG) && m.isAlive()).size();
-		List<List<EntityType<? extends Mob>>> waves = waves(zone);
+		String[] waves = WAVES[zone];
 		if (alive == 0 && age > 40) {
-			if (++wave >= waves.size()) {
+			if (++wave >= waves.length) {
 				open(server, level, players);
 				return;
 			}
-			waveSize = spawn(level, waves.get(wave), players.size());
+			waveSize = spawn(level, wave(waves[wave]), players.size());
 		}
-		bar.setName(Component.translatable("boss.digtothecenter.wave", zone + 1, Math.max(1, wave + 1), waves.size()));
+		bar.setName(Component.translatable("boss.digtothecenter.wave", zone + 1, Math.max(1, wave + 1), waves.length));
 		bar.setProgress(waveSize == 0 ? 1 : Math.clamp((float) alive / waveSize, 0, 1));
 	}
 
-	private static int spawn(ServerLevel level, List<EntityType<? extends Mob>> types, int players) {
+	private static int spawn(ServerLevel level, List<MobKind> types, int players) {
 		RandomSource random = level.getRandom();
 		int count = (int) Math.round(types.size() * (1 + 0.6 * (players - 1)));
 		int spawned = 0;
 		int y = Shaft.yOf(Shaft.altarRow(zone));
 		for (int i = 0; i < count; i++) {
-			Mob mob = types.get(i % types.size()).create(level, EntitySpawnReason.COMMAND);
+			// По краям зала, подальше от алтаря.
+			double angle = random.nextDouble() * Math.PI * 2;
+			MineMob mob = ModMobs.spawn(level, types.get(i % types.size()), 0.5 + Math.cos(angle) * 5, y,
+					0.5 + Math.sin(angle) * 5, zone, 1, TAG);
 			if (mob == null) {
 				continue;
 			}
-			// По краям зала, подальше от алтаря.
-			double angle = random.nextDouble() * Math.PI * 2;
-			BlockPos pos = BlockPos.containing(0.5 + Math.cos(angle) * 5, y, 0.5 + Math.sin(angle) * 5);
-			mob.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
-			mob.finalizeSpawn(level, level.getCurrentDifficultyAt(pos), EntitySpawnReason.COMMAND, null);
-			mob.setPersistenceRequired();
-			mob.addTag(TAG);
-			level.addFreshEntity(mob);
 			Effects.puff(level, ParticleTypes.SOUL_FIRE_FLAME, mob.position().add(0, 1, 0), 15, 0.4, 0.03);
 			spawned++;
 		}

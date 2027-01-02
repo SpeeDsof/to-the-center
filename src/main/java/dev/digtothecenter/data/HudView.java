@@ -1,14 +1,22 @@
 package dev.digtothecenter.data;
 
+import java.util.List;
+
 /**
- * То, что клиенту нужно сверх личных данных. radar*: расстояние до осколка (-1 — нет),
- * угол относительно взгляда и разница по высоте. cd* — остаток перезарядки в процентах.
+ * То, что клиенту нужно сверх личных данных. shard и site — куда показывать стрелки,
+ * cooldowns — остаток перезарядки в процентах, claimed — маска захваченных кузниц и святилищ.
  */
-public record HudView(long balance, int opened, int shards, int radarDistance, int radarAngle, int radarDy,
-		int combo, int rushSeconds, int heat, int cd0, int cd1, int cd2, boolean coreDead, int offeredCommon, int offeredRare) {
-	public static final HudView EMPTY = new HudView(0, 0, 0, -1, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, 0);
+public record HudView(long balance, int opened, int shards, Target shard, Target site,
+		int combo, int rushSeconds, int heat, List<Integer> cooldowns, boolean coreDead, int offeredCommon, int offeredRare,
+		int claimed, long jackpot) {
+	/** distance: -1 — цели нет; angle — угол относительно взгляда; dy — разница по высоте; id — номер места. */
+	public record Target(int distance, int angle, int dy, int id) {
+		public static final Target NONE = new Target(-1, 0, 0, 0);
+	}
+
+	public static final HudView EMPTY = new HudView(0, 0, 0, Target.NONE, Target.NONE, 0, 0, 0, List.of(), false, 0, 0, 0, 0);
 
 	public int cooldown(int ability) {
-		return ability == 0 ? cd0 : ability == 1 ? cd1 : cd2;
+		return ability < cooldowns.size() ? cooldowns.get(ability) : 0;
 	}
 }

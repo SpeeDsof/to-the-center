@@ -10,33 +10,34 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Util;
 
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 
-import dev.digtothecenter.DigToTheCenter;
-import dev.digtothecenter.core.Wheel;
 import dev.digtothecenter.core.Format;
+import dev.digtothecenter.core.Wheel;
 import dev.digtothecenter.data.HudView;
 import dev.digtothecenter.data.ModData;
 import dev.digtothecenter.net.Payloads;
 
 public class WheelScreen extends Screen {
-	private static final Identifier TEXTURE = DigToTheCenter.id("textures/block/fortune_wheel.png");
-	private static final int W = 320;
-	private static final int H = 232;
-	private static final int SIZE = 144;
-	private static final long DURATION = 4000;
+	private static final int W = 390;
+	private static final int H = 238;
+	private static final int SIZE = 156;
+	private static final long DURATION = 4600;
+	private static final long FLIP = 900;
 	private static final int[] PERCENTS = {10, 25, 50, 100};
-	private static final Deque<Integer> HISTORY = new ArrayDeque<>();
+	private static final Deque<Wheel.Prize> HISTORY = new ArrayDeque<>();
 
 	private final List<UiButton> bets = new ArrayList<>();
 	private final Confetti confetti = new Confetti();
+	private UiButton gamble;
 	private boolean celebrate;
 	private Component notice = Component.empty();
 	private int noticeColor = Ui.WHITE;
+	private String stamp = "";
+	private Wheel.Prize prize;
 	private float startAngle;
 	private float targetAngle;
 	private float angle;
@@ -44,9 +45,17 @@ public class WheelScreen extends Screen {
 	private long tickTime;
 	private long resultTime;
 	private long shownBalance;
+	private long jackpot;
 	private long win;
 	private long bet;
+	private int extra;
 	private int lastSector;
+	/** Выигрыш, которым можно рискнуть. */
+	private long stake;
+	private long flipTime = -1;
+	private boolean flipWon;
+	private long flipAmount;
+	private boolean flipAgain;
 	private int left;
 	private int top;
 
@@ -56,22 +65,34 @@ public class WheelScreen extends Screen {
 
 	void showNotice(Component text) {
 		notice = text;
-		noticeColor = 0xFFFF7070;
+		noticeColor = Ui.RED;
 	}
 
 	/** Сервер уже решил исход; здесь только анимация до нужного сектора. */
-	void spin(int sector, long newBet, long newWin) {
+	void spin(int sector, long newBet, long newWin, int newPrize, int newExtra) {
 		bet = newBet;
 		win = newWin;
+		prize = Wheel.Prize.values()[newPrize];
+		extra = newExtra;
+		stake = 0;
 		float step = 360.0F / Wheel.size();
 		float wanted = 360 - (sector + 0.5F) * step;
 		startAngle = angle;
-		targetAngle = angle + 360 * 5 + ((wanted - angle % 360) + 360) % 360;
+		targetAngle = angle + 360 * 6 + ((wanted - angle % 360) + 360) % 360;
 		startTime = Util.getMillis();
 		celebrate = false;
-		resultTime = 0;
+		stamp = "";
 		notice = Component.translatable("wheel.digtothecenter.spinning");
 		noticeColor = Ui.WHITE;
+	}
+
+	void gambled(boolean won, long amount, boolean again) {
+		flipTime = Util.getMillis();
+		flipWon = won;
+		flipAmount = amount;
+		flipAgain = again;
+		celebrate = false;
+		stamp = "";
 	}
 
 	@Override
@@ -81,69 +102,121 @@ public class WheelScreen extends Screen {
 		bets.clear();
 		int i = 0;
 		for (int percent : PERCENTS) {
-			UiButton button = addRenderableWidget(new UiButton(left + 10 + 76 * i++, top + 206, 72, 19, Component.empty(),
+			UiButton button = addRenderableWidget(new UiButton(left + 20 + 88 * i++, top + 214, 86, 19, Component.empty(),
 					() -> ClientPlayNetworking.send(new Payloads.Action("wheel", percent))));
 			button.centered = true;
-			button.accent = 0xFFC78BFF;
+			button.accent = Ui.PURPLE;
 			bets.add(button);
 		}
+		gamble = addRenderableWidget(new UiButton(left + W / 2 - 96, top + 192, 192, 19, Component.empty(), () -> {
+			ClientPlayNetworking.send(new Payloads.Action("gamble", 0));
+			stake = 0;
+		}));
+		gamble.centered = true;
+		gamble.accent = Ui.GOLD;
 		tick();
+	}
+
+	private boolean busy() {
+		return startTime >= 0 || flipTime >= 0;
 	}
 
 	@Override
 	public void tick() {
-		if (startTime < 0 && minecraft.player != null) {
-			shownBalance = minecraft.player.getAttachedOrElse(ModData.VIEW, HudView.EMPTY).balance();
+		if (!busy() && minecraft.player != null) {
+			HudView view = minecraft.player.getAttachedOrElse(ModData.VIEW, HudView.EMPTY);
+			shownBalance = view.balance();
+			jackpot = view.jackpot();
 		}
 		for (int i = 0; i < bets.size(); i++) {
 			long amount = shownBalance / 100 * PERCENTS[i] + shownBalance % 100 * PERCENTS[i] / 100;
 			String label = PERCENTS[i] == 100 ? "MAX" : PERCENTS[i] + "%";
 			bets.get(i).setMessage(Component.literal(label + " · " + Format.money(amount)));
-			bets.get(i).active = startTime < 0;
+			bets.get(i).active = !busy() && amount >= Wheel.MIN_BET;
 		}
+		gamble.visible = !busy() && stake > 0 && shownBalance >= stake;
+		gamble.setMessage(Component.translatable("wheel.digtothecenter.double", Format.money(stake)));
 	}
 
 	private void animate() {
+		long now = Util.getMillis();
+		if (flipTime >= 0 && now - flipTime >= FLIP) {
+			flipTime = -1;
+			if (flipWon) {
+				notice = Component.translatable("wheel.digtothecenter.doubled", Format.money(flipAmount));
+				noticeColor = Ui.GREEN;
+				stake = flipAgain ? flipAmount : 0;
+				celebrate(flipAmount > 0 ? "x2" : "");
+			} else {
+				notice = Component.translatable("wheel.digtothecenter.lost_double");
+				noticeColor = Ui.RED;
+				minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.VILLAGER_NO, 0.8F));
+			}
+		}
 		if (startTime < 0) {
 			return;
 		}
-		float t = Math.min(1.0F, (Util.getMillis() - startTime) / (float) DURATION);
-		float eased = 1 - (1 - t) * (1 - t) * (1 - t);
+		float t = Math.min(1.0F, (now - startTime) / (float) DURATION);
+		// Долгое замедление в конце: стрелка еле переваливает через секторы.
+		float eased = 1 - (float) Math.pow(1 - t, 4);
 		angle = startAngle + (targetAngle - startAngle) * eased;
 		int sector = (int) (angle / (360.0F / Wheel.size()));
 		if (sector != lastSector) {
 			lastSector = sector;
-			tickTime = Util.getMillis();
-			minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), 1.6F));
+			tickTime = now;
+			minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), 1.2F + t * 0.8F));
 		}
-		if (t < 1.0F) {
-			return;
-		}
-		startTime = -1;
-		resultTime = Util.getMillis();
-		int multiplier = (int) (win / bet);
-		HISTORY.addFirst(multiplier);
-		if (HISTORY.size() > 7) {
-			HISTORY.removeLast();
-		}
-		if (win > 0) {
-			notice = Component.translatable("wheel.digtothecenter.win", multiplier, Format.money(win));
-			noticeColor = Ui.GREEN;
-			celebrate = true;
-			confetti.restart();
-			minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.PLAYER_LEVELUP, 1.0F));
-		} else {
-			notice = Component.translatable("wheel.digtothecenter.lose", Format.money(bet));
-			noticeColor = 0xFFFF7070;
+		if (t >= 1.0F) {
+			startTime = -1;
+			finish();
 		}
 	}
 
-	private static int color(int multiplier) {
-		return switch (multiplier) {
-			case 0 -> 0xFF8A3A4E;
-			case 2 -> 0xFF3CBE5A;
-			case 5 -> 0xFF4682FF;
-			default -> 0xFFFFD232;
+	private void finish() {
+		HISTORY.addFirst(prize);
+		if (HISTORY.size() > 8) {
+			HISTORY.removeLast();
+		}
+		String money = Format.money(win);
+		notice = switch (prize) {
+			case LOSE -> Component.translatable("wheel.digtothecenter.prize.lose", Format.money(bet));
+			case X2, X3, X5, X10 -> Component.translatable("wheel.digtothecenter.prize.win", prize.multiplier, money);
+			case AGAIN -> Component.translatable("wheel.digtothecenter.prize.again");
+			case ORE -> Component.translatable("wheel.digtothecenter.prize.ore", extra);
+			case RUSH -> Component.translatable("wheel.digtothecenter.prize.rush");
+			case RELIC -> Component.translatable("wheel.digtothecenter.prize.relic");
+			case AMBUSH -> Component.translatable("wheel.digtothecenter.prize.ambush");
+			case JACKPOT -> Component.translatable("wheel.digtothecenter.prize.jackpot", money);
+		};
+		noticeColor = prize == Wheel.Prize.LOSE || prize == Wheel.Prize.AMBUSH ? Ui.RED : Ui.GREEN;
+		stake = prize.multiplier >= 2 || prize == Wheel.Prize.JACKPOT ? win : 0;
+		if (noticeColor == Ui.GREEN && prize != Wheel.Prize.AGAIN) {
+			celebrate(prize.multiplier >= 2 ? "x" + prize.multiplier : prize == Wheel.Prize.JACKPOT ? "JACKPOT" : "");
+		} else {
+			minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.VILLAGER_NO, 1.0F));
+		}
+	}
+
+	private void celebrate(String text) {
+		celebrate = true;
+		stamp = text;
+		resultTime = Util.getMillis();
+		confetti.restart();
+		minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.PLAYER_LEVELUP, 1.0F));
+	}
+
+	private static int color(Wheel.Prize p) {
+		return switch (p) {
+			case LOSE -> 0xFF6E3A5E;
+			case X2 -> 0xFF30AA5C;
+			case X3 -> 0xFF24A0BE;
+			case X5 -> 0xFF486AEB;
+			case X10, JACKPOT -> 0xFFF5AA1E;
+			case AGAIN -> 0xFF828CAA;
+			case ORE -> 0xFFBE6E3C;
+			case RUSH -> 0xFFF06428;
+			case RELIC -> 0xFF9646D2;
+			case AMBUSH -> 0xFF961C28;
 		};
 	}
 
@@ -152,81 +225,100 @@ public class WheelScreen extends Screen {
 		super.renderBackground(g, mouseX, mouseY, delta);
 		animate();
 		long now = Util.getMillis();
-		Ui.panel(g, left, top, W, H, 0xFFC78BFF);
-		g.drawString(font, title, left + 10, top + 8, Ui.GOLD, true);
-		String money = Format.money(shownBalance) + " $";
-		g.drawString(font, money, left + W - 10 - font.width(money), top + 8, Ui.GREEN, true);
+		Ui.panel(g, left, top, W, H, Ui.PURPLE);
+		g.drawString(font, title, left + 10, top + 9, Ui.GOLD, true);
+		String money = Format.money(shownBalance);
+		int chip = font.width(money) + 30;
+		Ui.pill(g, left + W - 8 - chip, top + 5, chip, 16, 0xFF1C4A2A);
+		Ui.icon(g, "coin", left + W - 6 - chip, top + 6, 14);
+		g.drawString(font, money, left + W - chip + 12, top + 9, Ui.GREEN, true);
 
 		int cx = left + W / 2;
-		int cy = top + 103;
+		int cy = top + 108;
+		// Джекпот над колесом переливается.
+		Component pot = Component.translatable("wheel.digtothecenter.jackpot", Format.money(jackpot));
+		int potW = font.width(pot) + 20;
+		Ui.glow(g, cx, top + 14, potW / 2 + 8, 0x50FFD447);
+		Ui.pill(g, cx - potW / 2, top + 6, potW, 15, 0xFF4A3410);
+		g.drawCenteredString(font, pot, cx, top + 10, now / 400 % 2 == 0 ? Ui.GOLD : 0xFFFFF2B0);
+
+		Ui.glow(g, cx, cy, SIZE / 2 + 26, startTime >= 0 ? 0x90C78BFF : 0x50C78BFF);
 		g.pose().pushMatrix();
 		g.pose().translate(cx, cy);
 		g.pose().rotate((float) Math.toRadians(angle % 360));
-		g.blit(RenderPipelines.GUI_TEXTURED, TEXTURE, -SIZE / 2, -SIZE / 2, 0.0F, 0.0F, SIZE, SIZE, SIZE, SIZE);
-		// Подписи множителей вращаются вместе с колесом.
-		float step = 360.0F / Wheel.size();
-		for (int i = 0; i < Wheel.size(); i++) {
-			int multiplier = Wheel.multiplier(i);
-			if (multiplier < 5) {
-				continue;
-			}
-			g.pose().pushMatrix();
-			g.pose().rotate((float) Math.toRadians((i + 0.5F) * step));
-			g.drawCenteredString(font, "x" + multiplier, 0, -SIZE / 2 + 12, Ui.WHITE);
-			g.pose().popMatrix();
-		}
+		g.blit(RenderPipelines.GUI_TEXTURED, Ui.tex("wheel"), -SIZE / 2, -SIZE / 2, 0.0F, 0.0F, SIZE, SIZE, 512, 512, 512, 512);
 		g.pose().popMatrix();
 
 		// Лампочки по ободу: бегут быстрее, пока колесо крутится.
-		int phase = (int) (now / (startTime >= 0 ? 90 : 450));
-		for (int i = 0; i < 24; i++) {
-			double a = i * Math.PI / 12;
-			int x = cx + (int) Math.round(Math.sin(a) * (SIZE / 2 + 5));
-			int y = cy - (int) Math.round(Math.cos(a) * (SIZE / 2 + 5));
-			boolean lit = (i + phase) % 3 == 0;
-			g.fill(x - 2, y - 2, x + 2, y + 2, lit ? 0xFFFFF2B0 : 0xFF6A5A2A);
+		int phase = (int) (now / (startTime >= 0 ? 80 : 420));
+		for (int i = 0; i < 20; i++) {
+			double a = i * Math.PI / 10;
+			int x = cx + (int) Math.round(Math.sin(a) * (SIZE / 2 - 3));
+			int y = cy - (int) Math.round(Math.cos(a) * (SIZE / 2 - 3));
+			if ((i + phase) % 3 == 0) {
+				Ui.glow(g, x, y, 7, 0xE0FFF2B0);
+			}
+			Ui.pill(g, x - 2, y - 2, 4, 4, (i + phase) % 3 == 0 ? Ui.WHITE : 0xFF8A6A20);
 		}
 		// Указатель дёргается на каждом секторе.
-		int kick = now - tickTime < 60 ? 3 : 0;
-		for (int i = 0; i < 12; i++) {
-			int half = 8 - i * 2 / 3;
-			g.fill(cx - half + kick * i / 11, cy - SIZE / 2 - 10 + i, cx + half + kick * i / 11, cy - SIZE / 2 - 9 + i,
-					i < 2 ? Ui.WHITE : 0xFFFF3040);
-		}
+		float kick = now - tickTime < 70 ? 14 : 0;
+		Ui.arrow(g, cx, cy - SIZE / 2 - 1, 180 - kick, 24, 0xFFFF3850);
 
-		// Слева — прошлые результаты, справа — шансы.
-		g.drawString(font, Component.translatable("wheel.digtothecenter.history"), left + 10, top + 28, Ui.GRAY, false);
+		// Слева — прошлые результаты.
+		g.drawString(font, Component.translatable("wheel.digtothecenter.history"), left + 12, top + 30, Ui.GRAY, false);
 		int row = 0;
-		for (int multiplier : HISTORY) {
-			int y = top + 40 + 16 * row++;
-			g.fill(left + 10, y, left + 40, y + 13, color(multiplier));
-			g.drawCenteredString(font, "x" + multiplier, left + 25, y + 3, Ui.WHITE);
+		for (Wheel.Prize p : HISTORY) {
+			int y = top + 42 + 17 * row++;
+			Ui.pill(g, left + 12, y, 52, 14, color(p));
+			Component label = p.multiplier >= 2 ? Component.literal("x" + p.multiplier)
+					: Component.literal(p == Wheel.Prize.LOSE ? "x0" : p == Wheel.Prize.AGAIN ? "↻"
+							: "★");
+			g.drawCenteredString(font, label, left + 38, y + 3, Ui.WHITE);
 		}
-		g.drawString(font, Component.translatable("wheel.digtothecenter.chances"), left + W - 62, top + 28, Ui.GRAY, false);
-		int[][] odds = {{10, 2}, {5, 6}, {2, 22}, {0, 70}};
-		for (int i = 0; i < odds.length; i++) {
-			int y = top + 40 + 16 * i;
-			g.fill(left + W - 62, y, left + W - 36, y + 13, color(odds[i][0]));
-			g.drawCenteredString(font, "x" + odds[i][0], left + W - 49, y + 3, Ui.WHITE);
-			g.drawString(font, odds[i][1] + "%", left + W - 32, y + 3, Ui.GRAY, false);
+		// Справа — что вообще можно выиграть.
+		g.drawString(font, Component.translatable("wheel.digtothecenter.prizes"), left + W - 96, top + 30, Ui.GRAY, false);
+		Wheel.Prize[] legend = {Wheel.Prize.X2, Wheel.Prize.JACKPOT, Wheel.Prize.RELIC, Wheel.Prize.ORE, Wheel.Prize.RUSH, Wheel.Prize.AMBUSH};
+		String[] keys = {"money", "jackpot", "relic", "ore", "rush", "ambush"};
+		for (int i = 0; i < legend.length; i++) {
+			int y = top + 42 + 17 * i;
+			Ui.pill(g, left + W - 96, y + 2, 9, 9, color(legend[i]));
+			g.drawString(font, Component.translatable("wheel.digtothecenter.info." + keys[i]), left + W - 84, y + 3, Ui.WHITE, false);
 		}
-		g.drawCenteredString(font, notice, cx, top + 190, noticeColor);
+		g.drawCenteredString(font, Component.translatable("wheel.digtothecenter.big", Format.money(Wheel.BIG_BET)), cx, top + H + 4, Ui.GRAY);
+
+		// Монетка «удвоить»: переворачивается, пока не выпадет.
+		if (flipTime >= 0) {
+			float t = (now - flipTime) / (float) FLIP;
+			float squash = Math.abs((float) Math.cos(t * Math.PI * 7));
+			g.pose().pushMatrix();
+			g.pose().translate(cx, cy - (float) Math.sin(t * Math.PI) * 30);
+			g.pose().scale(Math.max(0.08F, squash), 1);
+			Ui.icon(g, "coin", -28, -28, 56);
+			g.pose().popMatrix();
+		}
+		if (!gamble.visible) {
+			g.drawCenteredString(font, notice, cx, top + 198, noticeColor);
+		} else {
+			g.drawCenteredString(font, notice, cx, top + 184, noticeColor);
+		}
 	}
 
 	@Override
 	public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
 		super.render(g, mouseX, mouseY, delta);
-		if (celebrate) {
-			confetti.render(g, width, height, false);
-			long age = Util.getMillis() - resultTime;
-			if (age < 2500 && bet > 0) {
-				float scale = 3.0F + (float) Math.max(0, 1.0 - age / 250.0) * 3;
-				g.pose().pushMatrix();
-				g.pose().translate(width / 2.0F, top + 103);
-				g.pose().scale(scale, scale);
-				g.drawCenteredString(font, "x" + win / bet, 0, -4, Ui.GOLD);
-				g.pose().popMatrix();
-			}
+		if (!celebrate) {
+			return;
+		}
+		confetti.render(g, width, height, false);
+		long age = Util.getMillis() - resultTime;
+		if (age < 2200 && !stamp.isEmpty()) {
+			float scale = 3.0F + (float) Math.max(0, 1.0 - age / 250.0) * 3;
+			g.pose().pushMatrix();
+			g.pose().translate(width / 2.0F, top + 108);
+			Ui.glow(g, 0, 0, 60, 0xC0000000);
+			g.pose().scale(scale, scale);
+			g.drawCenteredString(font, stamp, 0, -4, Ui.GOLD);
+			g.pose().popMatrix();
 		}
 	}
 

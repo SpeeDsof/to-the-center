@@ -36,6 +36,8 @@ public class DigToTheCenterClient implements ClientModInitializer {
 		CAST[0] = key("dynamite", InputConstants.KEY_Z, category);
 		CAST[1] = key("laser", InputConstants.KEY_X, category);
 		CAST[2] = key("black_hole", InputConstants.KEY_C, category);
+		CAST[3] = key("lightning", InputConstants.KEY_B, category);
+		MobRender.register();
 		KeyMapping surface = key("surface", InputConstants.KEY_U, category);
 		KeyMapping face = key("face", InputConstants.KEY_V, category);
 		KeyMapping relic = key("relic", InputConstants.KEY_R, category);
@@ -83,7 +85,12 @@ public class DigToTheCenterClient implements ClientModInitializer {
 				(payload, context) -> context.client().setScreen(new WheelScreen()));
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.WheelResult.TYPE, (payload, context) -> {
 			if (context.client().screen instanceof WheelScreen wheel) {
-				wheel.spin(payload.sector(), payload.bet(), payload.win());
+				wheel.spin(payload.sector(), payload.bet(), payload.win(), payload.prize(), payload.extra());
+			}
+		});
+		ClientPlayNetworking.registerGlobalReceiver(Payloads.GambleResult.TYPE, (payload, context) -> {
+			if (context.client().screen instanceof WheelScreen wheel) {
+				wheel.gambled(payload.won(), payload.amount(), payload.again());
 			}
 		});
 		ClientPlayNetworking.registerGlobalReceiver(Payloads.OpenShop.TYPE,

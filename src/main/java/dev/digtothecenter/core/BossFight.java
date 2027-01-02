@@ -1,6 +1,6 @@
 package dev.digtothecenter.core;
 
-/** Правила боя с Ядром: щит держат пилоны, на 2/3 и 1/3 здоровья он поднимается снова. */
+/** Правила боя с Хранителем Ядра: щит держат пилоны, на 2/3 и 1/3 здоровья он поднимается снова. */
 public final class BossFight {
 	public enum Result {
 		BLOCKED, HIT, SHIELD_UP, DEAD
@@ -12,7 +12,7 @@ public final class BossFight {
 	private boolean shield = true;
 
 	public BossFight(int players) {
-		maxHp = Math.round(9000 * (1 + 0.6 * (Math.max(1, players) - 1)));
+		maxHp = Math.round(11_000 * (1 + 0.7 * (Math.max(1, players) - 1)));
 		hp = maxHp;
 	}
 
@@ -32,8 +32,19 @@ public final class BossFight {
 		return shield;
 	}
 
+	/** Ярость: последняя часть боя. */
+	public boolean enraged() {
+		return hp > 0 && hp < maxHp / 6;
+	}
+
 	public void breakShield() {
 		shield = false;
+	}
+
+	/** Лечение в пределах текущей фазы: когда Хранитель повалил игрока. */
+	public void heal(long amount) {
+		long ceiling = phase == 1 ? maxHp : phase == 2 ? maxHp * 2 / 3 : maxHp / 3;
+		hp = Math.min(ceiling, hp + Math.max(0, amount));
 	}
 
 	public Result damage(long amount) {
@@ -53,15 +64,19 @@ public final class BossFight {
 		return Result.HIT;
 	}
 
-	/** Урон ударом инструмента (ability == null) или способностью. */
-	public static long damageOf(PlayerData data, Ability ability) {
-		double base = ability == null ? 12 + 7 * data.tool()
-				: switch (ability) {
-					case DYNAMITE -> 80;
-					case LASER -> 160;
-					case BLACK_HOLE -> 260;
-				} * data.ability(ability);
-		double k = (1 + 0.08 * data.gear(Gear.POWER)) * (data.has(Relic.SLAYER) ? 1.5 : 1);
-		return Math.round(base * k);
+	/** Урон способности по любому врагу. */
+	public static long abilityDamage(PlayerData data, Ability ability) {
+		int base = switch (ability) {
+			case DYNAMITE -> 60;
+			case LASER -> 100;
+			case BLACK_HOLE -> 150;
+			case LIGHTNING -> 80;
+		};
+		return Math.round(base * data.ability(ability) * data.abilityPower());
+	}
+
+	/** Сколько получает Хранитель от удара (raw — урон замаха) с учётом реликвии. */
+	public static long onBoss(PlayerData data, double raw) {
+		return Math.round(Math.min(raw, 60) * (data.has(Relic.SLAYER) ? 1.5 : 1));
 	}
 }

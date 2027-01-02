@@ -1,5 +1,8 @@
 """Генерирует текстуры, модели, переводы и измерение. Запуск из корня проекта: python3 tools/gen_assets.py"""
-import json, math, pathlib, random, re, struct, zlib
+import json, math, pathlib, random, re, struct, sys, zlib
+import numpy as np
+sys.path.insert(0, "tools")
+import art
 
 NS = "digtothecenter"
 ROOT = pathlib.Path("src/main/resources")
@@ -8,32 +11,6 @@ ASSETS = ROOT / "assets" / NS
 def write_json(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-
-def write_png(path, pixels):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    raw = b"".join(b"\0" + b"".join(bytes(p) for p in row) for row in pixels)
-    chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
-    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", len(pixels[0]), len(pixels), 8, 6, 0, 0, 0))
-                     + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
-
-def noise(base, amount, seed):
-    r = random.Random(seed)
-    out = []
-    for _ in range(16):
-        row = []
-        for _ in range(16):
-            k = r.randint(-amount, amount)
-            row.append(tuple(max(0, min(255, c + k)) for c in base) + (255,))
-        out.append(row)
-    return out
-
-def spots(pixels, color, count, seed):
-    r = random.Random(seed)
-    for _ in range(count):
-        x, y = r.randint(1, 13), r.randint(1, 13)
-        for dx, dy in ((0, 0), (1, 0), (0, 1)):
-            pixels[y + dy][x + dx] = color + (255,)
-    return pixels
 
 # зона: цвет породы, названия
 ZONES = [
@@ -61,12 +38,16 @@ TOOLS = [
     ("plasma_drill", (255, 90, 200), "Плазменный бур", "Plasma Drill", "3×3 на 3 в глубину", "3×3, 3 deep"),
 ]
 
+def save(path, img):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    img.save(path, optimize=True)
+
 ru, en = {}, {}
 def tr(key, r, e):
     ru[key], en[key] = r, e
 
-def block(name, pixels):
-    write_png(ASSETS / "textures/block" / f"{name}.png", pixels)
+def block(name, img):
+    save(ASSETS / "textures/block" / f"{name}.png", img)
     write_json(ASSETS / "blockstates" / f"{name}.json", {"variants": {"": {"model": f"{NS}:block/{name}"}}})
     write_json(ASSETS / "models/block" / f"{name}.json", {"parent": "minecraft:block/cube_all", "textures": {"all": f"{NS}:block/{name}"}})
     write_json(ASSETS / "items" / f"{name}.json", {"model": {"type": "minecraft:model", "model": f"{NS}:block/{name}"}})
@@ -74,117 +55,9 @@ def block(name, pixels):
 def clamp(c):
     return tuple(max(0, min(255, int(v))) for v in c)
 
-def cells(seed, count, stretch=1.0):
-    """Бесшовная мозаика Вороного 32x32: номер камня и расстояние до шва."""
-    r = random.Random(seed)
-    points = [(r.random() * 32, r.random() * 32) for _ in range(count)]
-    out = {}
-    for x in range(32):
-        for y in range(32):
-            d = sorted((math.hypot(min(abs(x - px), 32 - abs(x - px)) / stretch, min(abs(y - py), 32 - abs(y - py))), i)
-                       for i, (px, py) in enumerate(points))
-            out[x, y] = (d[0][1], d[1][0] - d[0][0])
-    return out
-
-# число камней, вытянутость, цвет шва (None — просто тень)
-STYLE = {"soil": (26, 1.0, None), "quarry": (13, 1.3, None), "crystal": (20, 1.0, (80, 190, 220)),
-         "old_mine": (14, 2.6, None), "abyss": (11, 1.6, (130, 70, 220)), "mantle": (11, 1.0, (255, 140, 30))}
-
-def texture(name, base, seed):
-    count, stretch, seam = STYLE[name]
-    grid = cells(seed, count, stretch)
-    r = random.Random(seed + 500)
-    tone = [r.randint(-16, 16) for _ in range(count)]
-    px = []
-    for y in range(32):
-        row = []
-        for x in range(32):
-            i, edge = grid[x, y]
-            if edge < 1.0:
-                if seam:
-                    color = seam if edge < 0.55 else tuple((a + b) // 2 for a, b in zip(seam, base))
-                else:
-                    color = tuple(c - 34 for c in base)
-            else:
-                # свет сверху слева: камни выглядят объёмными
-                lit = 20 if grid[(x - 1) % 32, (y - 1) % 32][1] < 1.0 else -16 if grid[(x + 1) % 32, (y + 1) % 32][1] < 1.0 else 0
-                color = tuple(c + tone[i] + lit + r.randint(-5, 5) for c in base)
-            row.append(clamp(color) + (255,))
-        px.append(row)
-    return px
-
-def gems(px, color, seed):
-    r = random.Random(seed)
-    for cx, cy, size in ((8, 8, 5), (23, 6, 3), (17, 19, 4), (6, 25, 3), (26, 25, 4)):
-        cx += r.randrange(-1, 2); cy += r.randrange(-1, 2)
-        for dx in range(-size - 1, size + 2):
-            for dy in range(-size - 1, size + 2):
-                d = abs(dx) + abs(dy) * 0.8
-                x, y = (cx + dx) % 32, (cy + dy) % 32
-                if d <= size:
-                    light = 85 if dx < 0 and dy <= 0 else 20 if dx >= 0 and dy < 0 else -25 if dx < 0 else -65
-                    px[y][x] = clamp(tuple(c + light for c in color)) + (255,)
-                elif d <= size + 1.3:
-                    px[y][x] = clamp(tuple(c // 5 for c in color)) + (255,)
-        px[(cy - size // 2) % 32][(cx - 1) % 32] = (255, 255, 255, 255)
-    return px
-
-for i, (name, base, r, e) in enumerate(ZONES):
-    block("rock_" + name, texture(name, base, i))
-    tr(f"zone.{NS}.{name}", r, e)
-    tr(f"block.{NS}.rock_{name}", "Порода: " + r.lower(), e + " Rock")
-for i, (name, color, r, e) in enumerate(ORES):
-    zone, base = ZONES[i // 2][0], ZONES[i // 2][1]
-    block(name + "_ore", gems(texture(zone, base, i // 2), color, i + 100))
-    tr(f"ore.{NS}.{name}", r, e)
-    tr(f"block.{NS}.{name}_ore", "Руда: " + r.lower(), e + " Ore")
-tr(f"zone.{NS}.core", "Ядро Земли", "The Core")
-def seal_texture():
-    px = noise((44, 44, 56), 9, 50)
-    for y in range(16):
-        for x in range(16):
-            d = abs(x - 7.5) + abs(y - 7.5)
-            if x in (0, 15) or y in (0, 15):
-                px[y][x] = (28, 28, 38, 255)
-            elif 4 <= d < 5:
-                px[y][x] = (62, 112, 138, 255)
-            elif d < 2:
-                px[y][x] = (110, 200, 228, 255)
-    return px
-block("seal_rock", seal_texture())
-tr(f"block.{NS}.seal_rock", "Камень печати", "Seal Stone")
-tr(f"block.{NS}.earth_core", "Ядро Земли", "Earth Core")
-
-# колесо фортуны: секторы берутся из того же массива, что и на сервере
-economy = pathlib.Path("src/main/java/dev/digtothecenter/core/Wheel.java").read_text(encoding="utf-8")
-sectors = [int(v) for v in re.search(r"WHEEL = \{([^}]*)\}", economy).group(1).split(",")]
-
-def wheel_texture(size=128):
-    px = [[(0, 0, 0, 0)] * size for _ in range(size)]
-    c, radius = (size - 1) / 2, size / 2 - 1
-    for x in range(size):
-        for y in range(size):
-            d = math.hypot(x - c, y - c)
-            if d > radius:
-                continue
-            a = math.degrees(math.atan2(x - c, c - y)) % 360   # по часовой от верха
-            pos = a / (360 / len(sectors))
-            i = int(pos) % len(sectors)
-            m = sectors[i]
-            col = {0: (58, 40, 62) if i % 2 else (88, 48, 66), 2: (60, 190, 90), 5: (70, 130, 255), 10: (255, 210, 50)}[m]
-            if pos - int(pos) < 0.08:
-                col = (20, 16, 30)
-            if d > radius - 6:
-                col = (240, 180, 50)
-                if int(a / 15) % 2 == 0 and radius - 4.5 < d < radius - 1.5:
-                    col = (255, 250, 220)
-            if d < 14:
-                col = (255, 210, 70) if d < 9 else (110, 70, 30)
-            px[y][x] = col + (255,)
-    return px
-
-write_png(ASSETS / "textures/block/fortune_wheel.png", wheel_texture())
-write_png(ASSETS / "textures/block/fortune_wheel_stand.png", noise((120, 80, 45), 10, 70))
+exec(pathlib.Path("tools/block_art.py").read_text(encoding="utf-8"))
+exec(pathlib.Path("tools/gui_art.py").read_text(encoding="utf-8"))
+save(ASSETS / "textures/block/fortune_wheel_stand.png", art.stone((124, 84, 48), 70, 5, 3.0, depth=0.7))
 disc_face = {"uv": [0, 0, 16, 16], "texture": "#wheel"}
 def box(a, b, tex):
     return {"from": a, "to": b, "faces": {f: {"uv": [0, 0, 4, 4], "texture": tex} for f in ("north", "south", "east", "west", "up", "down")}}
@@ -201,10 +74,10 @@ write_json(ASSETS / "blockstates/fortune_wheel.json", {"variants": {"": {"model"
 write_json(ASSETS / "items/fortune_wheel.json", {"model": {"type": "minecraft:model", "model": f"{NS}:block/fortune_wheel"}})
 tr(f"block.{NS}.fortune_wheel", "Колесо фортуны", "Wheel of Fortune")
 
-exec(pathlib.Path("tools/rpg_assets.py").read_text(encoding="utf-8"))
 exec(pathlib.Path("tools/tool_models.py").read_text(encoding="utf-8"))
 exec(pathlib.Path("tools/shop_models.py").read_text(encoding="utf-8"))
 
+exec(pathlib.Path("tools/mob_models.py").read_text(encoding="utf-8"))
 exec(pathlib.Path("tools/lang.py").read_text(encoding="utf-8"))
 
 write_json(ASSETS / "lang/ru_ru.json", ru)

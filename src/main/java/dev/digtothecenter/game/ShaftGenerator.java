@@ -10,6 +10,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import dev.digtothecenter.DigToTheCenter;
 import dev.digtothecenter.content.ModContent;
 import dev.digtothecenter.core.Shaft;
+import dev.digtothecenter.core.Vault;
 import dev.digtothecenter.core.Worldgen;
 import dev.digtothecenter.core.Zone;
 import dev.digtothecenter.data.ModData;
@@ -45,6 +46,7 @@ public final class ShaftGenerator {
 	static void start(MinecraftServer server, ServerLevel mine) {
 		Boss.reset();
 		Trials.reset();
+		Sites.reset();
 		Decor.build(mine);
 		ModData.setTeam(server, ModData.team(server).restarted(mine.getRandom().nextLong()));
 	}
@@ -83,7 +85,8 @@ public final class ShaftGenerator {
 				} else if (arena) {
 					state = Blocks.AIR.defaultBlockState();
 				} else if (local < Shaft.ZONE_MINE) {
-					state = cell(layout(seed, zone).at(local, x, z), Zone.byIndex(zone));
+					Worldgen.Cell kind = layout(seed, zone).at(local, x, z);
+					state = kind == Worldgen.Cell.SITE ? pedestal(seed, zone, local) : cell(kind, Zone.byIndex(zone));
 				} else if (local < Shaft.ZONE_MINE + Shaft.ZONE_HALL) {
 					boolean altar = row == Shaft.altarRow(zone) && x == 0 && z == 0;
 					state = (altar ? ModContent.ALTAR : Blocks.AIR).defaultBlockState();
@@ -107,8 +110,19 @@ public final class ShaftGenerator {
 			case TNT -> ModContent.TNT;
 			case HAZARD -> ModContent.HAZARDS.getOrDefault(zone.hazard, ModContent.ROCKS.get(zone));
 			case GLOW -> ModContent.GLOW;
+			case WALL -> ModContent.VAULT;
+			case SITE -> ModContent.RUNE_PEDESTAL;
 		};
 		return block.defaultBlockState();
+	}
+
+	private static BlockState pedestal(long seed, int zone, int row) {
+		for (Vault vault : layout(seed, zone).vaults()) {
+			if (vault.row() == row && vault.site().forge()) {
+				return ModContent.FORGE_PEDESTAL.defaultBlockState();
+			}
+		}
+		return ModContent.RUNE_PEDESTAL.defaultBlockState();
 	}
 
 	private static BlockState wall(int zone, int local, int x, int z, int wall) {

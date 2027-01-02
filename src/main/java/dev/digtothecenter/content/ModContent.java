@@ -44,6 +44,9 @@ public final class ModContent {
 	public static Block WHEEL;
 	public static Block SHOPKEEPER;
 	public static Block COUNTER;
+	public static Block VAULT;
+	public static Block FORGE_PEDESTAL;
+	public static Block RUNE_PEDESTAL;
 
 	private ModContent() {
 	}
@@ -76,6 +79,12 @@ public final class ModContent {
 		WHEEL = register("fortune_wheel", key -> new WheelBlock(unbreakable(key).sound(SoundType.WOOD).lightLevel(s -> 12).noOcclusion()));
 		SHOPKEEPER = register("shopkeeper", key -> new ShopBlock(unbreakable(key).sound(SoundType.WOOD).lightLevel(s -> 10).noOcclusion()));
 		COUNTER = register("shop_counter", key -> new ShopBlock(unbreakable(key).sound(SoundType.WOOD).lightLevel(s -> 10).noOcclusion()));
+
+		VAULT = mine("vault_brick", MineBlock.Kind.VAULT, null, null, 2.5F, SoundType.DEEPSLATE_BRICKS, 6);
+		FORGE_PEDESTAL = register("forge_pedestal",
+				key -> new SiteBlock(unbreakable(key).sound(SoundType.ANVIL).lightLevel(s -> 15)));
+		RUNE_PEDESTAL = register("rune_pedestal",
+				key -> new SiteBlock(unbreakable(key).sound(SoundType.AMETHYST).lightLevel(s -> 15)));
 
 		ResourceKey<CreativeModeTab> tab = ResourceKey.create(Registries.CREATIVE_MODE_TAB, DigToTheCenter.id("main"));
 		Registry.register(BuiltInRegistries.CREATIVE_MODE_TAB, tab, FabricItemGroup.builder()

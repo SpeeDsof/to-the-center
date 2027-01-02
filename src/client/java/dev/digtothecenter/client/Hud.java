@@ -10,7 +10,6 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Util;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 
 import dev.digtothecenter.DigToTheCenter;
 import dev.digtothecenter.content.ModContent;
@@ -20,13 +19,14 @@ import dev.digtothecenter.core.Offering;
 import dev.digtothecenter.core.Ore;
 import dev.digtothecenter.core.PlayerData;
 import dev.digtothecenter.core.Shaft;
+import dev.digtothecenter.core.Site;
 import dev.digtothecenter.core.Zone;
 import dev.digtothecenter.data.HudView;
 import dev.digtothecenter.data.ModData;
 
 /** Деньги, рюкзак и цель слева, шкала глубины справа, способности внизу справа. */
 final class Hud {
-	private static final int W = 150;
+	private static final int W = 164;
 	private static final int GAUGE = 132;
 	private static boolean visible = true;
 	private static long lastMoney = -1;
@@ -59,14 +59,13 @@ final class Hud {
 		g.pose().pushMatrix();
 		g.pose().translate(0, bossBar ? 20 : 0);
 		Ui.panel(g, 4, 4, W, 42, Ui.GOLD);
-		g.renderItem(new ItemStack(Items.GOLD_INGOT), 8, 7);
-		g.drawString(font, Format.money(view.balance()) + " $", 28, 11, Ui.GREEN, true);
+		Ui.icon(g, "coin", 9, 7, 16);
+		g.drawString(font, Format.money(view.balance()) + " $", 29, 11, Ui.GREEN, true);
 		boolean full = data.bagSize() >= data.capacity();
-		int bagColor = full ? 0xFFFF5050 : 0xFF4FA8FF;
-		g.drawString(font, Component.translatable("hud.digtothecenter.bag", data.bagSize(), data.capacity()), 10, 26,
+		Ui.icon(g, "bag", 9, 25, 14);
+		g.drawString(font, Component.translatable("hud.digtothecenter.bag", data.bagSize(), data.capacity()), 27, 26,
 				full ? 0xFFFF5050 : Ui.WHITE, true);
-		Ui.bar(g, 10, 37, W - 12, 4, (double) data.bagSize() / data.capacity(), bagColor);
-
+		Ui.bar(g, 27, 36, W - 31, 5, (double) data.bagSize() / data.capacity(), full ? 0xFFFF5050 : 0xFF4FA8FF);
 		int y = objective(g, font, view, 49);
 		if (view.heat() > 0) {
 			boolean hot = view.heat() >= 80 && Util.getMillis() / 300 % 2 == 0;
@@ -88,83 +87,98 @@ final class Hud {
 		gauge(g, font, view, depth, g.guiWidth());
 	}
 
-	/** Что делать сейчас, и стрелка к ближайшему осколку. */
+	/** Что делать сейчас: осколки, кузница и святилище зоны, плата алтарю. */
 	private static int objective(GuiGraphics g, Font font, HudView view, int y) {
-		Component text;
+		boolean active = !view.coreDead() && view.opened() < 6;
 		int color = 0xFF5AE1EB;
-		boolean radar = false;
+		Component text;
+		int found = 0;
 		if (view.coreDead()) {
 			text = Component.translatable("hud.digtothecenter.goal.done");
 			color = Ui.GOLD;
-		} else if (view.opened() >= 6) {
+		} else if (!active) {
 			text = Component.translatable("hud.digtothecenter.goal.core");
 			color = 0xFFFF7A30;
-		} else if (view.shards() >= 3 && view.offeredCommon() >= Offering.COMMON && view.offeredRare() >= Offering.RARE) {
-			text = Component.translatable("hud.digtothecenter.goal.altar");
-			color = Ui.GOLD;
 		} else {
-			text = Component.translatable("hud.digtothecenter.goal.shards", view.shards());
-			radar = view.radarDistance() >= 0;
+			for (Site site : Site.of(view.opened())) {
+				found += site.claimed(view.claimed()) ? 1 : 0;
+			}
+			boolean ready = view.shards() >= 3 && found == 2 && view.offeredCommon() >= Offering.COMMON
+					&& view.offeredRare() >= Offering.RARE;
+			text = Component.translatable(ready ? "hud.digtothecenter.goal.altar" : "hud.digtothecenter.goal.shards", view.shards());
+			color = ready ? Ui.GOLD : color;
 		}
-		// Плата алтарю показывается, пока печать не открыта.
-		boolean offering = !view.coreDead() && view.opened() < 6;
-		int h = 18 + (radar ? 18 : 0) + (offering ? 22 : 0);
+		boolean shard = active && view.shard().distance() >= 0;
+		boolean site = active && view.site().distance() >= 0;
+		int h = 18 + (active ? 34 : 0) + (shard ? 18 : 0) + (site ? 26 : 0);
 		Ui.panel(g, 4, y, W, h, color);
 		g.drawString(font, text, 10, y + 5, color, true);
-		if (offering) {
+		int line = y + 17;
+		if (shard) {
+			target(g, font, view.shard(), line, 0xFF5AE1EB);
+			line += 18;
+		}
+		if (active) {
+			g.drawString(font, Component.translatable("hud.digtothecenter.goal.sites", found), 10, line,
+					found == 2 ? Ui.GREEN : Ui.PURPLE, true);
+			line += 11;
+		}
+		if (site) {
+			Site next = Site.values()[view.site().id()];
+			int tint = next.forge() ? Ui.GOLD : Ui.PURPLE;
+			Ui.icon(g, next.forge() ? "forge" : "shrine", W - 18, line - 1, 16);
+			g.drawString(font, Component.translatable("site.digtothecenter." + next.id()), 10, line, tint, false);
+			target(g, font, view.site(), line + 9, tint);
+			line += 26;
+		}
+		if (active) {
 			Zone zone = Zone.byIndex(view.opened());
-			int line = y + h - 23;
 			offer(g, font, zone.common(), view.offeredCommon(), Offering.COMMON, line);
 			offer(g, font, zone.rare(), view.offeredRare(), Offering.RARE, line + 11);
-		}
-		if (radar) {
-			arrow(g, 17, y + 26, view.radarAngle(), color);
-			String side = view.radarDy() < -1 ? " ▼" + -view.radarDy() : view.radarDy() > 1 ? " ▲" + view.radarDy() : "";
-			g.drawString(font, Component.translatable("hud.digtothecenter.radar", view.radarDistance(), side), 29, y + 22,
-					Ui.WHITE, true);
 		}
 		return y + h + 3;
 	}
 
+	/** Стрелка и расстояние: 0 градусов — прямо по взгляду. */
+	private static void target(GuiGraphics g, Font font, HudView.Target target, int y, int color) {
+		Ui.arrow(g, 18, y + 7, target.angle(), 16, color);
+		String side = target.dy() < -1 ? "  ▼ " + -target.dy() : target.dy() > 1 ? "  ▲ " + target.dy() : "";
+		g.drawString(font, Component.translatable("hud.digtothecenter.radar", target.distance(), side), 31, y + 3, Ui.WHITE, true);
+	}
+
 	private static void offer(GuiGraphics g, Font font, Ore ore, int have, int need, int y) {
 		int color = have >= need ? Ui.GREEN : Ui.WHITE;
-		g.fill(10, y + 2, 15, y + 7, ore.color);
-		g.drawString(font, Component.translatable("ore.digtothecenter." + ore.id), 19, y, color, true);
+		Ui.icon(g, "ore/" + ore.id, 9, y - 1, 11);
+		g.drawString(font, Component.translatable("ore.digtothecenter." + ore.id), 22, y, color, true);
 		String count = have + "/" + need;
 		g.drawString(font, count, W - 2 - font.width(count), y, color, true);
 	}
 
-	/** Стрелка: 0 градусов — прямо по взгляду. */
-	private static void arrow(GuiGraphics g, int x, int y, int angle, int color) {
-		g.pose().pushMatrix();
-		g.pose().translate(x, y);
-		g.pose().rotate((float) Math.toRadians(angle));
-		for (int i = 0; i < 5; i++) {
-			g.fill(-i - 1, -7 + i, i + 1, -6 + i, color);
-		}
-		g.fill(-1, -2, 1, 7, color);
-		g.pose().popMatrix();
-	}
-
 	private static void abilities(GuiGraphics g, Font font, PlayerData data, HudView view) {
-		int x = g.guiWidth() - 90;
-		int y = g.guiHeight() - 34;
-		for (Ability ability : Ability.values()) {
+		int x = g.guiWidth() - 8;
+		int y = g.guiHeight() - 38;
+		Ability[] all = Ability.values();
+		for (int i = all.length - 1; i >= 0; i--) {
+			Ability ability = all[i];
 			int level = data.ability(ability);
 			if (level <= 0) {
 				continue;
 			}
-			int left = x + 29 * ability.ordinal();
-			int cooldown = view.cooldown(ability.ordinal());
-			boolean ready = level > 0 && cooldown == 0;
-			Ui.panel(g, left, y, 26, 30, ready ? 0xFFC78BFF : 0xFF33364F);
-			g.renderItem(Icons.ability(ability), left + 5, y + 4);
-			if (cooldown > 0) {
-				int cover = 22 * cooldown / 100;
-				g.fill(left + 2, y + 2 + 22 - cover, left + 24, y + 24, 0xB0000000);
+			x -= 31;
+			int cooldown = view.cooldown(i);
+			boolean ready = cooldown == 0;
+			if (ready) {
+				Ui.glow(g, x + 14, y + 14, 22, 0x70C78BFF);
 			}
-			g.drawCenteredString(font, DigToTheCenterClient.abilityKey(ability),
-					left + 13, y + 21, ready ? Ui.WHITE : Ui.GRAY);
+			Ui.panel(g, x, y, 28, 34, ready ? Ui.PURPLE : 0xFF44486A);
+			Ui.icon(g, "ability/" + ability.id, x + 3, y + 2, 22, ready ? Ui.WHITE : 0xFF707080);
+			if (cooldown > 0) {
+				Ui.bar(g, x + 3, y + 21, 22, 4, 1 - cooldown / 100.0, Ui.PURPLE);
+			}
+			if (level > 1) {
+				g.drawString(font, "II", x + 20, y + 2, Ui.GOLD, true);
+			}
+			g.drawCenteredString(font, DigToTheCenterClient.abilityKey(ability), x + 14, y + 25, ready ? Ui.WHITE : Ui.GRAY);
 		}
 	}
 

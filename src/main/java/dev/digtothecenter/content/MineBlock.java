@@ -9,7 +9,7 @@ import dev.digtothecenter.core.Zone;
 /** Любой блок шахты, который можно выкопать инструментом или способностью. */
 public class MineBlock extends Block {
 	public enum Kind {
-		ROCK, ORE, SHARD, RELIC, CHEST, TNT, HAZARD, CORE, PYLON
+		ROCK, ORE, SHARD, RELIC, CHEST, TNT, HAZARD, CORE, PYLON, VAULT
 	}
 
 	private final Kind kind;

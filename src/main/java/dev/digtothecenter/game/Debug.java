@@ -4,11 +4,11 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 
 import dev.digtothecenter.core.Ability;
+import dev.digtothecenter.core.Site;
 import dev.digtothecenter.core.Offering;
 import dev.digtothecenter.core.Zone;
 import dev.digtothecenter.core.PlayerData;
 import dev.digtothecenter.core.Shaft;
-import dev.digtothecenter.core.Tool;
 import dev.digtothecenter.data.ModData;
 
 /** Команды оператора для проверки: прыжок в зону, выдача предметов. Используются и в автотестах. */
@@ -44,20 +44,27 @@ public final class Debug {
 		}
 	}
 
-	/** Всё куплено — для проверки поздней игры. */
+	/** Всё добыто до инструмента с номером tool, способности — все — для проверки поздней игры. */
 	public static void gear(ServerPlayer player, int tool) {
-		PlayerData data = ModData.get(player).withTool(Math.clamp(tool, 0, Tool.values().length - 1));
-		for (Ability a : Ability.values()) {
-			if (data.ability(a) == 0) {
-				data = data.levelUp(a);
+		var server = player.level().getServer();
+		int mask = 0;
+		for (Site site : Site.values()) {
+			if (!site.forge() || site.tool.ordinal() <= tool) {
+				mask |= site.bit();
 			}
 		}
-		ModData.set(player, data);
-		Travel.giveTool(player);
+		ModData.setTeam(server, ModData.team(server).withClaimed(mask));
+		Sites.apply(server);
 	}
 
 	public static void shards(ServerPlayer player) {
 		var server = player.level().getServer();
+		int mask = ModData.team(server).claimed();
+		for (Site site : Site.of(ModData.team(server).opened())) {
+			mask |= site.bit();
+		}
+		ModData.setTeam(server, ModData.team(server).withClaimed(mask));
+		Sites.apply(server);
 		ModData.setTeam(server, ModData.team(server).withShards(3));
 		Zone zone = Zone.byIndex(ModData.team(server).opened());
 		PlayerData data = ModData.get(player).deposit();
@@ -67,7 +74,16 @@ public final class Debug {
 		ModData.set(player, data);
 	}
 
-	/** Сильный удар по Ядру, если щит снят. */
+	/** Телепорт к постаменту зоны (0 или 1) и вызов стража. Возвращает позицию постамента. */
+	public static BlockPos site(ServerPlayer player, int zone, int index) {
+		var server = player.level().getServer();
+		var vault = ShaftGenerator.layout(ModData.team(server).seed(), zone).vaults().get(index);
+		BlockPos pos = new BlockPos(vault.x(), Shaft.yOf(zone * Shaft.ZONE_HEIGHT + vault.row()), vault.z());
+		Travel.teleport(player, player.level(), pos.getX() + 0.5, pos.getY(), pos.getZ() + 1.5, 180);
+		return pos;
+	}
+
+	/** Сильный удар по Хранителю, если щит снят. */
 	public static void coreHit(ServerPlayer player) {
 		Boss.hit(player, Ability.BLACK_HOLE);
 	}

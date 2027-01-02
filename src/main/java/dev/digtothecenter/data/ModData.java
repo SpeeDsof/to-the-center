@@ -44,25 +44,33 @@ public final class ModData {
 			Codec.INT.optionalFieldOf("play_seconds", 0).forGetter(TeamData::playSeconds),
 			Codec.INT.optionalFieldOf("deepest", 0).forGetter(TeamData::deepest),
 			Codec.INT.optionalFieldOf("version", 0).forGetter(TeamData::version),
-			Codec.LONG.optionalFieldOf("seed", 0L).forGetter(TeamData::seed)
+			Codec.LONG.optionalFieldOf("seed", 0L).forGetter(TeamData::seed),
+			Codec.INT.optionalFieldOf("claimed", 0).forGetter(TeamData::claimed),
+			Codec.LONG.optionalFieldOf("jackpot", 0L).forGetter(TeamData::jackpot)
 	).apply(i, TeamData::new));
+
+	private static final Codec<HudView.Target> TARGET_CODEC = RecordCodecBuilder.create(i -> i.group(
+			Codec.INT.fieldOf("distance").forGetter(HudView.Target::distance),
+			Codec.INT.fieldOf("angle").forGetter(HudView.Target::angle),
+			Codec.INT.fieldOf("dy").forGetter(HudView.Target::dy),
+			Codec.INT.fieldOf("id").forGetter(HudView.Target::id)
+	).apply(i, HudView.Target::new));
 
 	private static final Codec<HudView> VIEW_CODEC = RecordCodecBuilder.create(i -> i.group(
 			Codec.LONG.fieldOf("balance").forGetter(HudView::balance),
 			Codec.INT.fieldOf("opened").forGetter(HudView::opened),
 			Codec.INT.fieldOf("shards").forGetter(HudView::shards),
-			Codec.INT.fieldOf("radar_distance").forGetter(HudView::radarDistance),
-			Codec.INT.fieldOf("radar_angle").forGetter(HudView::radarAngle),
-			Codec.INT.fieldOf("radar_dy").forGetter(HudView::radarDy),
+			TARGET_CODEC.fieldOf("shard").forGetter(HudView::shard),
+			TARGET_CODEC.fieldOf("site").forGetter(HudView::site),
 			Codec.INT.fieldOf("combo").forGetter(HudView::combo),
 			Codec.INT.fieldOf("rush").forGetter(HudView::rushSeconds),
 			Codec.INT.fieldOf("heat").forGetter(HudView::heat),
-			Codec.INT.fieldOf("cd0").forGetter(HudView::cd0),
-			Codec.INT.fieldOf("cd1").forGetter(HudView::cd1),
-			Codec.INT.fieldOf("cd2").forGetter(HudView::cd2),
+			Codec.INT.listOf().fieldOf("cooldowns").forGetter(HudView::cooldowns),
 			Codec.BOOL.fieldOf("core_dead").forGetter(HudView::coreDead),
 			Codec.INT.fieldOf("offered_common").forGetter(HudView::offeredCommon),
-			Codec.INT.fieldOf("offered_rare").forGetter(HudView::offeredRare)
+			Codec.INT.fieldOf("offered_rare").forGetter(HudView::offeredRare),
+			Codec.INT.fieldOf("claimed").forGetter(HudView::claimed),
+			Codec.LONG.fieldOf("jackpot").forGetter(HudView::jackpot)
 	).apply(i, HudView::new));
 
 	public static final AttachmentType<PlayerData> PLAYER = AttachmentRegistry.create(

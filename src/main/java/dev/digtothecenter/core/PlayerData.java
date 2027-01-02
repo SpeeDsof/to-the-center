@@ -76,24 +76,44 @@ public record PlayerData(long money, long earned, long blocks, int tool, List<In
 	}
 
 	public double sellFactor() {
-		return (1 + 0.15 * gear(Gear.GREED)) * (1 + bonus(Relic.MERCHANT, 0.3));
+		return (1 + 0.2 * gear(Gear.GREED)) * (1 + bonus(Relic.MERCHANT, 0.3));
 	}
 
 	/** Прибавка к скорости копания: 0.3 означает +30%. */
 	public double powerBonus() {
-		return 0.18 * gear(Gear.POWER) + bonus(Relic.DRILL_HEART, 0.35);
+		return 0.22 * gear(Gear.POWER) + bonus(Relic.DRILL_HEART, 0.35);
 	}
 
 	public double speedBonus() {
-		return 0.1 * gear(Gear.BOOTS) + bonus(Relic.SPRINTER, 0.25);
+		return 0.12 * gear(Gear.BOOTS) + bonus(Relic.SPRINTER, 0.25);
 	}
 
 	public double damageFactor() {
-		return 1 - 0.1 * gear(Gear.ARMOR);
+		return 1 - 0.11 * gear(Gear.ARMOR);
+	}
+
+	/** Урон полным замахом по врагам. */
+	public double attackDamage() {
+		return (6 + 3.5 * tool + 3 * gear(Gear.BLADE)) * (has(Relic.WARRIOR) ? 1.6 : 1);
+	}
+
+	/** Добавочные очки здоровья (2 = сердце). */
+	public int bonusHealth() {
+		return 4 * gear(Gear.HEALTH) + (has(Relic.VITALITY) ? 10 : 0);
+	}
+
+	/** Шанс получить из блока руды двойную добычу. */
+	public double luck() {
+		return 0.09 * gear(Gear.FORTUNE) + bonus(Relic.DOUBLE_ORE, 0.25);
 	}
 
 	public double cooldownFactor() {
-		return 1 - bonus(Relic.HASTE, 0.3);
+		return (1 - 0.08 * gear(Gear.CATALYST)) * (1 - bonus(Relic.HASTE, 0.3));
+	}
+
+	/** Множитель урона способностей. */
+	public double abilityPower() {
+		return 1 + 0.15 * gear(Gear.CATALYST);
 	}
 
 	public int heatShield() {
@@ -110,6 +130,13 @@ public record PlayerData(long money, long earned, long blocks, int tool, List<In
 		}
 		Edit e = edit();
 		e.bag = set(bag, ore.ordinal(), bag(ore) + fits);
+		return e.build();
+	}
+
+	/** Прямо на склад, мимо рюкзака. */
+	public PlayerData stock(Ore ore, int count) {
+		Edit e = edit();
+		e.stash = set(stash, ore.ordinal(), stash(ore) + count);
 		return e.build();
 	}
 
@@ -178,9 +205,18 @@ public record PlayerData(long money, long earned, long blocks, int tool, List<In
 		return e.build();
 	}
 
-	public PlayerData levelUp(Ability a) {
+	/** Инструмент и способности по захваченным местам команды. */
+	public PlayerData withSites(int mask) {
+		List<Integer> levels = new ArrayList<>();
+		for (Ability a : Ability.values()) {
+			levels.add(Site.level(a, mask));
+		}
+		if (mask == 0) {
+			levels = List.of();
+		}
 		Edit e = edit();
-		e.abilities = set(abilities, a.ordinal(), ability(a) + 1);
+		e.tool = Site.tool(mask);
+		e.abilities = List.copyOf(levels);
 		return e.build();
 	}
 

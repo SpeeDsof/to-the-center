@@ -40,19 +40,16 @@ def tool_boxes(name, color):
     return out + [box(8, 28, 8, 1.2, 4, 1.2, (255, 255, 255), True)]
 
 def swatch(color, glow):
-    """Маленькая текстура материала: фаска и блик, у светящихся — яркий центр."""
-    r = random.Random(sum(color))
-    px = []
-    for y in range(16):
-        row = []
-        for x in range(16):
-            if glow:
-                k = 45 - int(math.hypot(x - 7.5, y - 7.5) * 8)
-            else:
-                k = r.randint(-6, 6) + (28 if x == 0 or y == 0 else -30 if x == 15 or y == 15 else 0) + (14 if x + y in (9, 10) else 0)
-            row.append(clamp(tuple(c + k for c in color)) + (255,))
-        px.append(row)
-    return px
+    """Гладкий материал: мягкий переход, фаска и блик, у светящихся — яркий центр."""
+    size = 32
+    y, x = np.mgrid[0:size, 0:size].astype(float)
+    if glow:
+        k = 60 - np.hypot(x - 15.5, y - 15.5) * 5
+    else:
+        k = 24 - (x + y) * 0.8 + (art.fbm(size, sum(color), 5) - 0.5) * 18
+        k = k + np.where((x < 2) | (y < 2), 26, 0) + np.where((x > 29) | (y > 29), -30, 0)
+        k = k + np.exp(-((x + y - 20) ** 2) / 14) * 34
+    return art.to_image(np.array(color, float)[None, None, :] + k[..., None])
 
 DISPLAY = {
     "thirdperson_righthand": {"rotation": [0, -90, 10], "translation": [0, 3, 0.5], "scale": [0.6, 0.6, 0.6]},
@@ -70,7 +67,7 @@ for name, color, r, e, rd, ed in TOOLS:
         key = "c%02x%02x%02x%s" % (c[0], c[1], c[2], "g" if glow else "")
         if key not in textures:
             textures[key] = f"{NS}:block/tool/{key}"
-            write_png(ASSETS / "textures/block/tool" / f"{key}.png", swatch(c, glow))
+            save(ASSETS / "textures/block/tool" / f"{key}.png", swatch(c, glow))
         assert all(-16 <= v <= 32 for v in a + b), (name, a, b)
         face = {"uv": [0, 0, 16, 16], "texture": "#" + key}
         element = {"from": list(a), "to": list(b), "faces": {f: face for f in ("north", "south", "east", "west", "up", "down")}}

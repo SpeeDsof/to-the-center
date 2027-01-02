@@ -1,5 +1,6 @@
 package dev.digtothecenter.game;
 
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +40,8 @@ import dev.digtothecenter.core.Zone;
 import dev.digtothecenter.core.PlayerData;
 import dev.digtothecenter.core.Relic;
 import dev.digtothecenter.core.Shaft;
+import dev.digtothecenter.core.Vault;
+import dev.digtothecenter.core.Wheel;
 import dev.digtothecenter.core.Worldgen;
 import dev.digtothecenter.data.HudView;
 import dev.digtothecenter.data.ModData;
@@ -59,9 +62,8 @@ public final class GameEvents {
 			if (!(state.getBlock() instanceof MineBlock block) || !(player instanceof ServerPlayer serverPlayer)) {
 				return false;
 			}
-			// Ядро не ломается: каждый «слом» — это удар по нему.
+			// Ядро не ломается.
 			if (block.kind() == MineBlock.Kind.CORE) {
-				Boss.hit(serverPlayer, null);
 				return false;
 			}
 			PlayerData data = ModData.get(player);
@@ -93,9 +95,12 @@ public final class GameEvents {
 			ModData.set(player, ModData.get(player).loseHalfBag());
 			HEAT.remove(player.getUUID());
 			Travel.toSurface(player);
+			Boss.rescued();
 			Notify.event(player, "rescued", 0xFFFF5050);
 			return false;
 		});
+
+		Combat.register();
 
 		ServerTickEvents.END_SERVER_TICK.register(GameEvents::tick);
 	}
@@ -105,6 +110,7 @@ public final class GameEvents {
 		Rush.tick(server);
 		Effects.tick(server);
 		Trials.tick(server);
+		Sites.tick(server);
 		Boss.tick(server);
 		ticks++;
 		List<ServerPlayer> players = server.getPlayerList().getPlayers();
@@ -152,6 +158,13 @@ public final class GameEvents {
 			Travel.giveTool(player);
 			return;
 		}
+		// Добытое командой достаётся и тем, кто подключился позже.
+		PlayerData synced = data.withSites(team.claimed());
+		if (!synced.equals(data)) {
+			ModData.set(player, synced);
+			Travel.giveTool(player);
+			data = synced;
+		}
 		// Наверху рюкзак сам уезжает на склад.
 		if (player.getY() >= Shaft.SURFACE_Y + 1 && data.bagSize() > 0) {
 			ModData.set(player, data.deposit());
@@ -171,9 +184,9 @@ public final class GameEvents {
 		modifier(player, Attributes.JUMP_STRENGTH, "jump", inMine && boots >= 2 ? 0.08 : 0, false);
 		modifier(player, Attributes.STEP_HEIGHT, "step", inMine && boots >= 1 ? 0.4 : 0, false);
 		modifier(player, Attributes.ARMOR, "armor", inMine ? 4 + 3 * d.gear(Gear.ARMOR) : 0, false);
-		modifier(player, Attributes.MAX_HEALTH, "health", inMine && d.has(Relic.VITALITY) ? 10 : 0, false);
-		modifier(player, Attributes.ATTACK_DAMAGE, "attack",
-				inMine ? (5 + 3 * d.tool()) * (d.has(Relic.WARRIOR) ? 2 : 1) : 0, false);
+		modifier(player, Attributes.MAX_HEALTH, "health", inMine ? d.bonusHealth() : 0, false);
+		// База игрока — 1 урон, остальное даёт инструмент и клинок.
+		modifier(player, Attributes.ATTACK_DAMAGE, "attack", inMine ? d.attackDamage() - 1 : 0, false);
 	}
 
 	private static void modifier(ServerPlayer player, Holder<Attribute> attribute, String name, double amount, boolean multiply) {
@@ -216,7 +229,7 @@ public final class GameEvents {
 	private static void upkeep(ServerPlayer player) {
 		player.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 400, 0, true, false, false));
 		player.getFoodData().setFoodLevel(20);
-		if (ModData.get(player).has(Relic.REGEN)) {
+		if (ModData.get(player).has(Relic.REGEN) || ModData.get(player).gear(Gear.HEALTH) >= Gear.HEALTH.milestone()) {
 			player.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 60, 0, true, false, true));
 		} else if (player.getY() >= Shaft.SURFACE_Y) {
 			player.heal(2);
@@ -238,43 +251,45 @@ public final class GameEvents {
 
 	private static void view(MinecraftServer server, ServerPlayer player) {
 		TeamData team = ModData.team(server);
-		int distance = -1;
-		int angle = 0;
-		int dy = 0;
-		if (!team.needsBuild() && team.opened() < 6 && team.shards() < Worldgen.SHARDS && team.nextRow() > Shaft.FLOOR_ROW) {
-			BlockPos target = nearestShard(player.level(), team, player.position());
-			if (target != null) {
-				Vec3 delta = Vec3.atCenterOf(target).subtract(player.position());
-				distance = (int) Math.round(Math.hypot(delta.x, delta.z));
-				dy = (int) Math.round(delta.y);
-				double yaw = Math.toDegrees(Math.atan2(-delta.x, delta.z));
-				angle = Math.floorMod((int) Math.round(yaw - player.getYRot()), 360);
+		HudView.Target shard = HudView.Target.NONE;
+		HudView.Target site = HudView.Target.NONE;
+		if (!team.needsBuild() && team.opened() < 6 && team.nextRow() > Shaft.FLOOR_ROW) {
+			if (team.shards() < Worldgen.SHARDS) {
+				BlockPos pos = nearestShard(player.level(), team, player.position());
+				if (pos != null) {
+					shard = aim(player, pos, 0);
+				}
+			}
+			int zone = team.opened();
+			for (Vault vault : ShaftGenerator.layout(team.seed(), zone).vaults()) {
+				if (vault.site().claimed(team.claimed())) {
+					continue;
+				}
+				BlockPos pos = new BlockPos(vault.x(), Shaft.yOf(zone * Shaft.ZONE_HEIGHT + vault.row()), vault.z());
+				HudView.Target found = aim(player, pos, vault.site().ordinal());
+				if (site.distance() < 0 || found.distance() + Math.abs(found.dy()) < site.distance() + Math.abs(site.dy())) {
+					site = found;
+				}
 			}
 		}
 		List<PlayerData> wallet = server.getPlayerList().getPlayers().stream().map(ModData::get).toList();
 		Zone sealed = Zone.byIndex(team.opened());
-		HudView view = new HudView(ModData.balance(player), team.opened(), team.shards(), distance, angle, dy,
-				Rush.combo(player), Rush.seconds(), HEAT.getOrDefault(player.getUUID(), 0),
-				MineActions.cooldownPercent(player, Ability.DYNAMITE), MineActions.cooldownPercent(player, Ability.LASER),
-				MineActions.cooldownPercent(player, Ability.BLACK_HOLE), team.coreDead(),
+		List<Integer> cooldowns = Arrays.stream(Ability.values()).map(a -> MineActions.cooldownPercent(player, a)).toList();
+		HudView view = new HudView(ModData.balance(player), team.opened(), team.shards(), shard, site,
+				Rush.combo(player), Rush.seconds(), HEAT.getOrDefault(player.getUUID(), 0), cooldowns, team.coreDead(),
 				Math.min(Offering.COMMON, Offering.total(wallet, sealed.common())),
-				Math.min(Offering.RARE, Offering.total(wallet, sealed.rare())));
+				Math.min(Offering.RARE, Offering.total(wallet, sealed.rare())),
+				team.claimed(), Wheel.JACKPOT_SEED + team.jackpot());
 		if (!view.equals(player.getAttached(ModData.VIEW))) {
 			player.setAttached(ModData.VIEW, view);
 		}
 	}
 
-	private static BlockPos nearestShard(ServerLevel level, TeamData team, Vec3 from) {
-		int zone = team.opened();
-		BlockPos best = null;
-		for (int[] s : ShaftGenerator.layout(team.seed(), zone).shards()) {
-			BlockPos pos = new BlockPos(s[1], Shaft.yOf(zone * Shaft.ZONE_HEIGHT + s[0]), s[2]);
-			if (level.getBlockState(pos).getBlock() instanceof MineBlock b && b.kind() == MineBlock.Kind.SHARD
-					&& (best == null || from.distanceToSqr(Vec3.atCenterOf(pos)) < from.distanceToSqr(Vec3.atCenterOf(best)))) {
-				best = pos;
-			}
-		}
-		return best;
+	private static HudView.Target aim(ServerPlayer player, BlockPos target, int id) {
+		Vec3 delta = Vec3.atCenterOf(target).subtract(player.position());
+		double yaw = Math.toDegrees(Math.atan2(-delta.x, delta.z));
+		return new HudView.Target((int) Math.round(Math.hypot(delta.x, delta.z)),
+				Math.floorMod((int) Math.round(yaw - player.getYRot()), 360), (int) Math.round(delta.y), id);
 	}
 
 	/** Постройки лагеря на месте, подписи не двоятся. */

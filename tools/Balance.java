@@ -1,11 +1,10 @@
-import dev.digtothecenter.core.Ability;
+import dev.digtothecenter.core.Cost;
 import dev.digtothecenter.core.Forge;
 import dev.digtothecenter.core.Gear;
 import dev.digtothecenter.core.Offering;
 import dev.digtothecenter.core.Ore;
 import dev.digtothecenter.core.PlayerData;
 import dev.digtothecenter.core.Shaft;
-import dev.digtothecenter.core.Tool;
 import dev.digtothecenter.core.Worldgen;
 import dev.digtothecenter.core.Zone;
 
@@ -44,41 +43,25 @@ public class Balance {
 				}
 				money += Math.round(rock * share * zone.rockValue * 1.5) + Math.round(chests * share * zone.rockValue * 80);
 				// Жадный покупатель: сначала важное, затем прокачка; лишнюю руду продаёт.
+				data = data.withSites((1 << (2 * zone.ordinal() + 2)) - 1);
 				boolean bought = true;
 				while (bought) {
+					// берёт самое дешёвое из доступного, лишнюю руду продаёт
 					bought = false;
-					var t = Forge.buyTool(data, money);
-					if (t.ok()) {
-						data = t.data();
-						money = t.balance();
-						bought = true;
-					}
-					long reserve = Forge.toolCost(data) == null ? 0 : Forge.toolCost(data).coins() * 2 / 3;
-					for (Ability a : Ability.values()) {
-						if (a.cost(data.ability(a)) != null && money - a.cost(data.ability(a)).coins() < reserve) {
-							continue;
-						}
-						var r = Forge.buyAbility(data, money, a);
-						if (r.ok()) {
-							data = r.data();
-							money = r.balance();
-							bought = true;
-						}
-					}
+					Gear best = null;
 					for (Gear g : Gear.values()) {
-						if (g.cost(data.gear(g)) != null && money - g.cost(data.gear(g)).coins() < reserve) {
-							continue;
-						}
-						var r = Forge.buyGear(data, money, g);
-						if (r.ok()) {
-							data = r.data();
-							money = r.balance();
-							bought = true;
+						Cost c = g.cost(data.gear(g));
+						if (Forge.affordable(data, money, c) && (best == null || c.coins() < best.cost(data.gear(best)).coins())) {
+							best = g;
 						}
 					}
-					if (!bought) {
+					if (best != null) {
+						var r = Forge.buyGear(data, money, best);
+						data = r.data();
+						money = r.balance();
+						bought = true;
+					} else {
 						for (Ore o : Ore.values()) {
-							// всё из пройденных зон сверх 40 штук уходит скупщику
 							if (data.total(o) > 90) {
 								int extra = data.total(o) - 90;
 								money += Forge.price(data, o, extra);
@@ -97,8 +80,7 @@ public class Balance {
 				for (Gear g : Gear.values()) {
 					gear.append(' ').append(g.id).append('=').append(data.gear(g));
 				}
-				System.out.printf("%-9s tool=%s abil=%d%d%d%s money=%d%n", zone.id, Tool.values()[data.tool()].id,
-						data.ability(Ability.DYNAMITE), data.ability(Ability.LASER), data.ability(Ability.BLACK_HOLE), gear, money);
+				System.out.printf("%-9s%s money=%d%n", zone.id, gear, money);
 			}
 		}
 	}

@@ -68,11 +68,25 @@ public final class Payloads {
 		}
 	}
 
-	public record WheelResult(int sector, long bet, long win) implements CustomPacketPayload {
+	public record WheelResult(int sector, long bet, long win, int prize, int extra) implements CustomPacketPayload {
 		public static final CustomPacketPayload.Type<WheelResult> TYPE = new CustomPacketPayload.Type<>(DigToTheCenter.id("wheel_result"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, WheelResult> CODEC = StreamCodec.composite(
 				ByteBufCodecs.VAR_INT, WheelResult::sector, ByteBufCodecs.VAR_LONG, WheelResult::bet,
-				ByteBufCodecs.VAR_LONG, WheelResult::win, WheelResult::new);
+				ByteBufCodecs.VAR_LONG, WheelResult::win, ByteBufCodecs.VAR_INT, WheelResult::prize,
+				ByteBufCodecs.VAR_INT, WheelResult::extra, WheelResult::new);
+
+		@Override
+		public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
+			return TYPE;
+		}
+	}
+
+	/** Исход «удвоить или потерять»; again — можно ли рискнуть ещё. */
+	public record GambleResult(boolean won, long amount, boolean again) implements CustomPacketPayload {
+		public static final CustomPacketPayload.Type<GambleResult> TYPE = new CustomPacketPayload.Type<>(DigToTheCenter.id("gamble_result"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, GambleResult> CODEC = StreamCodec.composite(
+				ByteBufCodecs.BOOL, GambleResult::won, ByteBufCodecs.VAR_LONG, GambleResult::amount,
+				ByteBufCodecs.BOOL, GambleResult::again, GambleResult::new);
 
 		@Override
 		public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
@@ -103,6 +117,7 @@ public final class Payloads {
 		PayloadTypeRegistry.playS2C().register(Victory.TYPE, Victory.CODEC);
 		PayloadTypeRegistry.playS2C().register(OpenWheel.TYPE, OpenWheel.CODEC);
 		PayloadTypeRegistry.playS2C().register(WheelResult.TYPE, WheelResult.CODEC);
+		PayloadTypeRegistry.playS2C().register(GambleResult.TYPE, GambleResult.CODEC);
 		PayloadTypeRegistry.playS2C().register(Toast.TYPE, Toast.CODEC);
 		ServerPlayNetworking.registerGlobalReceiver(Action.TYPE,
 				(payload, context) -> Actions.handle(context.player(), payload.action(), payload.arg()));

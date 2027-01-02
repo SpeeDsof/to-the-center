@@ -2,6 +2,7 @@ package dev.digtothecenter.game;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -18,6 +19,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -29,6 +31,8 @@ import net.minecraft.world.phys.Vec3;
 
 import dev.digtothecenter.content.MineBlock;
 import dev.digtothecenter.core.Ability;
+import dev.digtothecenter.core.BossFight;
+import dev.digtothecenter.core.Gear;
 import dev.digtothecenter.core.Ore;
 import dev.digtothecenter.core.PlayerData;
 import dev.digtothecenter.core.Relic;
@@ -37,6 +41,9 @@ import dev.digtothecenter.core.Tool;
 import dev.digtothecenter.core.Zone;
 import dev.digtothecenter.data.ModData;
 import dev.digtothecenter.data.TeamData;
+import dev.digtothecenter.mob.MineMob;
+import dev.digtothecenter.mob.MobKind;
+import dev.digtothecenter.mob.ModMobs;
 
 /** Копание: обычные удары, способности и всё, что прячется в породе. */
 public final class MineActions {
@@ -57,6 +64,10 @@ public final class MineActions {
 		Haul haul = new Haul();
 		take(player, block, pos, haul);
 		Set<Shaft.Pos> extra = new HashSet<>(pattern(player, Tool.byIndex(data.tool()), pos));
+		if (data.gear(Gear.POWER) >= Gear.POWER.milestone() && player.getRandom().nextFloat() < 0.12F) {
+			extra.addAll(sphere(pos, 1));
+			Effects.puff(player.level(), ParticleTypes.CRIT, Vec3.atCenterOf(pos), 20, 0.8, 0.2);
+		}
 		if (data.has(Relic.BOMBER) && player.getRandom().nextFloat() < 0.08F) {
 			extra.addAll(sphere(pos, 2));
 			Effects.puff(player.level(), ParticleTypes.EXPLOSION, Vec3.atCenterOf(pos), 3, 0.8, 0);
@@ -67,6 +78,26 @@ public final class MineActions {
 		}
 		breakAll(player, new ArrayList<>(extra), haul);
 		reward(player, haul);
+		ambush(player, pos, block);
+	}
+
+	/** Иногда из породы что-то выползает. */
+	private static void ambush(ServerPlayer player, BlockPos pos, MineBlock block) {
+		ServerLevel level = player.level();
+		int row = Shaft.rowOf(pos.getY());
+		if (block.kind() != MineBlock.Kind.ROCK || row < 6 || level.getDifficulty() == Difficulty.PEACEFUL
+				|| player.getRandom().nextInt(110) != 0) {
+			return;
+		}
+		if (level.getEntitiesOfClass(MineMob.class, new AABB(pos).inflate(16)).size() >= 3) {
+			return;
+		}
+		int zone = Shaft.zoneOf(row);
+		MobKind kind = zone >= 2 && player.getRandom().nextInt(3) == 0 ? MobKind.WRAITH
+				: zone >= 1 && player.getRandom().nextInt(3) == 0 ? MobKind.MINER : MobKind.CRAWLER;
+		ModMobs.spawn(level, kind, pos.getX() + 0.5, pos.getY() + 0.1, pos.getZ() + 0.5, zone, 1, "dttc_wild");
+		Effects.puff(level, ParticleTypes.SOUL_FIRE_FLAME, Vec3.atCenterOf(pos), 20, 0.5, 0.03);
+		player.displayClientMessage(Component.translatable("message.digtothecenter.ambush"), true);
 	}
 
 	/** Забой по размеру инструмента: поперёк взгляда и в глубину. */
@@ -166,7 +197,7 @@ public final class MineActions {
 				haul.coins += value;
 			}
 			case ORE -> {
-				int count = data.has(Relic.DOUBLE_ORE) && player.getRandom().nextFloat() < 0.25F ? 2 : 1;
+				int count = player.getRandom().nextDouble() < data.luck() ? 2 : 1;
 				haul.ores[block.ore().ordinal()] += count;
 				haul.oreCount += count;
 			}
@@ -177,7 +208,8 @@ public final class MineActions {
 				Effects.puff(level, ParticleTypes.TOTEM_OF_UNDYING, at, 40, 0.3, 0.4);
 			}
 			case CHEST -> {
-				long coins = zone.rockValue * (data.has(Relic.TREASURE) ? 160L : 80L);
+				boolean rich = data.gear(Gear.FORTUNE) >= Gear.FORTUNE.milestone();
+				long coins = zone.rockValue * (data.has(Relic.TREASURE) ? 160L : 80L) * (rich ? 2 : 1);
 				haul.coins += coins;
 				int count = data.has(Relic.TREASURE) ? 16 : 8;
 				haul.ores[zone.common().ordinal()] += count;
@@ -193,7 +225,7 @@ public final class MineActions {
 				Effects.later(30, age -> Effects.puff(level, ParticleTypes.SMOKE, at, 2, 0.1, 0.01), () -> blast(player, pos, 3, 6));
 			}
 			case HAZARD -> hazard(player, block.zone().hazard, pos);
-			case CORE, PYLON -> {
+			case CORE, PYLON, VAULT -> {
 			}
 		}
 	}
@@ -299,7 +331,7 @@ public final class MineActions {
 				|| player.getY() >= Shaft.SURFACE_Y + 1 && player.getXRot() < 30) {
 			return;
 		}
-		int boom = data.has(Relic.BIG_BOOM) ? 1 : 0;
+		int boom = (data.has(Relic.BIG_BOOM) ? 1 : 0) + (data.gear(Gear.CATALYST) >= Gear.CATALYST.milestone() ? 1 : 0);
 		ServerLevel world = player.level();
 		Vec3 eye = player.getEyePosition();
 		Vec3 look = player.getLookAngle();
@@ -311,8 +343,9 @@ public final class MineActions {
 				+ Math.round(ability.cooldownSeconds * 20 * data.cooldownFactor());
 		switch (ability) {
 			case DYNAMITE -> dynamite(player, eye.add(look), target, 1 + level + boom);
-			case LASER -> laser(player, eye, look, 8 + 4 * level, boom);
+			case LASER -> laser(player, eye, look, 10 + 6 * level, boom);
 			case BLACK_HOLE -> blackHole(player, target, 2 + level + boom);
+			case LIGHTNING -> lightning(player, target, level, boom);
 		}
 	}
 
@@ -392,17 +425,54 @@ public final class MineActions {
 		});
 	}
 
+	/** Молния прыгает по врагам рядом и раскалывает породу там, куда смотрят. */
+	private static void lightning(ServerPlayer player, BlockPos target, int power, int extra) {
+		ServerLevel level = player.level();
+		float damage = BossFight.abilityDamage(ModData.get(player), Ability.LIGHTNING);
+		List<Mob> mobs = new ArrayList<>(level.getEntitiesOfClass(Mob.class, new AABB(player.blockPosition()).inflate(14), Mob::isAlive));
+		Vec3 from = player.getEyePosition().add(0, -0.3, 0);
+		for (int i = 0; i < 3 + 3 * power && !mobs.isEmpty(); i++) {
+			Vec3 origin = from;
+			mobs.sort(Comparator.comparingDouble(m -> m.position().distanceToSqr(origin)));
+			Mob mob = mobs.removeFirst();
+			Vec3 to = mob.position().add(0, mob.getBbHeight() / 2, 0);
+			arc(level, from, to);
+			if (mob instanceof MineMob mine && mine.kind() == MobKind.WARDEN) {
+				Boss.hit(player, Ability.LIGHTNING);
+			} else {
+				mob.hurtServer(level, level.damageSources().playerAttack(player), damage);
+				from = to;
+			}
+		}
+		arc(level, player.getEyePosition().add(0, -0.3, 0), Vec3.atCenterOf(target));
+		Effects.sound(level, target, SoundEvents.LIGHTNING_BOLT_THUNDER, 0.6F, 1.6F);
+		List<Shaft.Pos> area = sphere(target, power + extra);
+		Effects.debris(level, area);
+		Haul haul = new Haul();
+		breakAll(player, area, haul);
+		reward(player, haul);
+	}
+
+	private static void arc(ServerLevel level, Vec3 from, Vec3 to) {
+		int steps = (int) (from.distanceTo(to) * 4) + 1;
+		for (int i = 0; i <= steps; i++) {
+			Effects.puff(level, ParticleTypes.ELECTRIC_SPARK, from.lerp(to, (double) i / steps), 2, 0.08, 0.02);
+		}
+	}
+
 	private static void finishAbility(ServerPlayer player, Ability ability, List<Shaft.Pos> area, BlockPos center, int reach) {
 		ServerLevel level = player.level();
 		Haul haul = new Haul();
 		breakAll(player, area, haul);
 		reward(player, haul);
-		// Враги в зоне поражения и Ядро.
-		float damage = 12 * ModData.get(player).ability(ability) * (ability.ordinal() + 1);
+		// Враги в зоне поражения и Хранитель.
+		float damage = BossFight.abilityDamage(ModData.get(player), ability);
 		AABB box = ability == Ability.LASER ? new AABB(player.position(), Vec3.atCenterOf(center)).inflate(1.5)
 				: new AABB(center).inflate(reach + 1);
 		for (Mob mob : level.getEntitiesOfClass(Mob.class, box)) {
-			mob.hurtServer(level, level.damageSources().playerAttack(player), damage);
+			if (!(mob instanceof MineMob mine && mine.kind() == MobKind.WARDEN)) {
+				mob.hurtServer(level, level.damageSources().playerAttack(player), damage);
+			}
 		}
 		if (Boss.touches(box)) {
 			Boss.hit(player, ability);

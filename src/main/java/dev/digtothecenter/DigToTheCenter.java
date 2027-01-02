@@ -11,6 +11,7 @@ import dev.digtothecenter.content.ModContent;
 import dev.digtothecenter.data.Config;
 import dev.digtothecenter.data.ModData;
 import dev.digtothecenter.game.GameEvents;
+import dev.digtothecenter.mob.ModMobs;
 import dev.digtothecenter.net.Payloads;
 
 public class DigToTheCenter implements ModInitializer {
@@ -26,6 +27,7 @@ public class DigToTheCenter implements ModInitializer {
 		Config.load();
 		ModData.initialize();
 		ModContent.initialize();
+		ModMobs.initialize();
 		Payloads.register();
 		GameEvents.register();
 		ModCommands.register();

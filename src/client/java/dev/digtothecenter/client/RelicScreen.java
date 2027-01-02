@@ -93,11 +93,8 @@ public class RelicScreen extends Screen {
 			int x = getX();
 			int y = getY() - (isHovered() ? 4 : 0);
 			Ui.panel(g, x, y, width, height, isHovered() ? Ui.GOLD : 0xFFC78BFF);
-			g.pose().pushMatrix();
-			g.pose().translate(x + width / 2 - 24, y + 14);
-			g.pose().scale(3.0F, 3.0F);
-			g.renderItem(Icons.relic(relic), 0, 0);
-			g.pose().popMatrix();
+			Ui.glow(g, x + width / 2, y + 38, isHovered() ? 46 : 36, 0x80C78BFF);
+			Ui.icon(g, "relic/" + relic.id(), x + width / 2 - 26, y + 12, 52);
 			int line = y + 70;
 			for (var text : font.split(getMessage(), width - 12)) {
 				g.drawCenteredString(font, text, x + width / 2, line, Ui.GOLD);

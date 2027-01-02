@@ -21,23 +21,9 @@ public final class Forge {
 		return new Result(paid, balance - cost.coins(), true);
 	}
 
-	public static Cost toolCost(PlayerData data) {
-		return data.tool() + 1 < Tool.values().length ? Tool.values()[data.tool() + 1].cost : null;
-	}
-
-	public static Result buyTool(PlayerData data, long balance) {
-		Result r = pay(data, balance, toolCost(data));
-		return r.ok() ? new Result(r.data().withTool(data.tool() + 1), r.balance(), true) : r;
-	}
-
 	public static Result buyGear(PlayerData data, long balance, Gear gear) {
 		Result r = pay(data, balance, gear.cost(data.gear(gear)));
 		return r.ok() ? new Result(r.data().levelUp(gear), r.balance(), true) : r;
-	}
-
-	public static Result buyAbility(PlayerData data, long balance, Ability ability) {
-		Result r = pay(data, balance, ability.cost(data.ability(ability)));
-		return r.ok() ? new Result(r.data().levelUp(ability), r.balance(), true) : r;
 	}
 
 	public static long price(PlayerData data, Ore ore, int count) {

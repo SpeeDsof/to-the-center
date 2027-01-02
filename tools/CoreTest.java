@@ -11,6 +11,8 @@ import dev.digtothecenter.core.PlayerData;
 import dev.digtothecenter.core.Relic;
 import dev.digtothecenter.core.Shaft;
 import dev.digtothecenter.core.Tool;
+import dev.digtothecenter.core.Vault;
+import dev.digtothecenter.core.Site;
 import dev.digtothecenter.core.Wheel;
 import dev.digtothecenter.core.Worldgen;
 import dev.digtothecenter.core.Zone;
@@ -93,14 +95,10 @@ public class CoreTest {
 		Forge.Result sold = Forge.sell(d, 10, Ore.COAL, 6);
 		check(sold.ok() && sold.balance() == 210 && sold.data().total(Ore.COAL) == 0, "продажа");
 		check(!Forge.sellAll(sold.data(), 0, 6).ok(), "продавать нечего");
-		check(!Forge.buyAbility(d, 0, Ability.DYNAMITE).ok(), "нет монет");
-		Forge.Result dynamite = Forge.buyAbility(d, 200, Ability.DYNAMITE);
-		check(dynamite.ok() && dynamite.balance() == 50 && dynamite.data().total(Ore.COAL) == 35
-				&& dynamite.data().ability(Ability.DYNAMITE) == 1, "динамит");
-		check(Forge.toolCost(PlayerData.NEW.withTool(4)) == null && !Forge.buyTool(PlayerData.NEW.withTool(4), 1 << 30).ok(), "потолок");
-		for (int i = 2; i < Tool.values().length; i++) {
-			check(Tool.values()[i].cost.coins() > Tool.values()[i - 1].cost.coins() && Tool.values()[i].speed > Tool.values()[i - 1].speed, "инструменты дорожают");
-		}
+		check(!Forge.buyGear(d, 0, Gear.POWER).ok(), "нет монет");
+		Forge.Result power = Forge.buyGear(d, 200, Gear.POWER);
+		check(power.ok() && power.balance() == 80 && power.data().gear(Gear.POWER) == 1, "прокачка");
+		sites();
 		for (Gear g : Gear.values()) {
 			for (int i = 0; i < g.maxLevel; i++) {
 				Cost c = g.cost(i);
@@ -109,15 +107,54 @@ public class CoreTest {
 			}
 			check(g.cost(g.maxLevel) == null, "максимум " + g);
 		}
-		int[] counts = new int[11];
-		for (int i = 0; i < Wheel.size(); i++) {
-			counts[Wheel.multiplier(i)]++;
-		}
-		check(counts[0] == 35 && counts[2] == 11 && counts[5] == 3 && counts[10] == 1, "колесо");
+		wheel();
 		check(Format.money(950).equals("950") && Format.money(4_500_000).equals("4.5M"), "формат");
 		Combo c = Combo.NONE.hit(10).hit(20);
 		check(c.hits() == 2 && c.hit(20 + Combo.WINDOW_TICKS + 1).hits() == 1, "комбо обрывается");
 		check(Combo.multiplier(10_000, 2) == 2 && Combo.multiplier(1, 2) == 1, "границы комбо");
+	}
+
+	static void sites() {
+		check(Site.values().length == 12, "12 мест");
+		for (int z = 0; z < 6; z++) {
+			check(Site.of(z).size() == 2, "по два на зону");
+		}
+		int all = (1 << Site.values().length) - 1;
+		check(Site.tool(0) == 0 && Site.tool(all) == Tool.values().length - 1, "инструменты");
+		for (Tool tool : Tool.values()) {
+			check(tool == Tool.PICKAXE || java.util.Arrays.stream(Site.values()).filter(x -> x.tool == tool).count() == 1, "кузница " + tool);
+		}
+		for (Ability a : Ability.values()) {
+			check(Site.level(a, all) == Ability.MAX_LEVEL && Site.level(a, 0) == 0, "уровни " + a);
+		}
+		PlayerData d = PlayerData.NEW.withSites(Site.DRILL_FORGE.bit() | Site.LASER_SHRINE.bit());
+		check(d.tool() == Tool.DRILL.ordinal() && d.ability(Ability.LASER) == 1 && d.ability(Ability.DYNAMITE) == 0, "выдача");
+		check(PlayerData.NEW.withSites(0).equals(PlayerData.NEW), "пустая маска ничего не меняет");
+		for (long seed = 0; seed < 200; seed++) {
+			for (int z = 0; z < 6; z++) {
+				Worldgen.Layout layout = Worldgen.zone(seed, z);
+				check(layout.vaults().size() == 2, "две комнаты");
+				for (Vault v : layout.vaults()) {
+					check(v.site().zone == z && layout.at(v.row(), v.x(), v.z()) == Worldgen.Cell.SITE, "постамент на месте");
+					check(layout.at(v.row() + 1, v.x(), v.z()) == Worldgen.Cell.WALL, "под постаментом пол");
+				}
+			}
+		}
+	}
+
+	static void wheel() {
+		int sum = 0;
+		java.util.Set<Wheel.Prize> seen = new java.util.HashSet<>();
+		for (int i = 0; i < Wheel.size(); i++) {
+			sum += Wheel.prize(i).multiplier;
+			seen.add(Wheel.prize(i));
+		}
+		check(Wheel.size() == 40 && seen.size() == Wheel.Prize.values().length, "все призы есть на колесе");
+		check(sum < Wheel.size(), "монетные сектора в минусе: " + sum);
+		for (int i = 0; i < Wheel.size(); i++) {
+			Wheel.Prize p = Wheel.award(i, Wheel.MIN_BET);
+			check(p != Wheel.Prize.JACKPOT && p != Wheel.Prize.RELIC, "крупное не за копейки");
+		}
 	}
 
 	static void relics() {
@@ -140,7 +177,7 @@ public class CoreTest {
 		check(fight.damage(100) == BossFight.Result.BLOCKED, "щит");
 		int shields = 0;
 		BossFight.Result result = BossFight.Result.BLOCKED;
-		for (int i = 0; i < 1000 && result != BossFight.Result.DEAD; i++) {
+		for (int i = 0; i < 2000 && result != BossFight.Result.DEAD; i++) {
 			if (fight.shield()) {
 				fight.breakShield();
 				shields++;
@@ -149,5 +186,10 @@ public class CoreTest {
 		}
 		check(result == BossFight.Result.DEAD && shields == 3, "три фазы");
 		check(new BossFight(3).maxHp() > new BossFight(1).maxHp(), "сложность растёт");
+		BossFight hurt = new BossFight(1);
+		hurt.breakShield();
+		hurt.damage(500);
+		hurt.heal(100_000);
+		check(hurt.hp() == hurt.maxHp(), "лечение не выше потолка фазы");
 	}
 }

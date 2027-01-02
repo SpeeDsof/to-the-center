@@ -36,7 +36,7 @@ for name, boxes, ru_name, en_name in (("shopkeeper", miner(), "Старател�
         key = "c%02x%02x%02x%s" % (c[0], c[1], c[2], "g" if glow else "")
         if key not in textures:
             textures[key] = f"{NS}:block/tool/{key}"
-            write_png(ASSETS / "textures/block/tool" / f"{key}.png", swatch(c, glow))
+            save(ASSETS / "textures/block/tool" / f"{key}.png", swatch(c, glow))
         assert all(-16 <= v <= 32 for v in a + b), (name, a, b)
         face = {"uv": [0, 0, 16, 16], "texture": "#" + key}
         element = {"from": list(a), "to": list(b), "faces": {f: face for f in ("north", "south", "east", "west", "up", "down")}}
